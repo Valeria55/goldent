@@ -72,9 +72,18 @@ class InformePorClientePDF extends TCPDF
 
     public function Footer()
     {
-        $this->SetY(-12);
-        $this->SetFont('helvetica', 'I', 8);
-        $this->Cell(0, 8, 'Página ' . $this->getAliasNumPage() . '/' . $this->getAliasNbPages(), 0, 0, 'C');
+        $ancho = $this->getPageWidth() - 20;
+        $this->SetY(-13);
+        $this->SetDrawColor(200, 200, 200);
+        $this->SetLineWidth(0.2);
+        $this->Line(10, $this->GetY(), $this->getPageWidth() - 10, $this->GetY());
+        $this->SetY(-11);
+        $this->SetFont('helvetica', '', 8);
+        $this->SetTextColor(90, 90, 90);
+        // Una sola fila: fecha · empresa · paginación
+        $this->Cell($ancho / 3, 6, 'Fecha: ' . date('d/m/Y H:i'), 0, 0, 'L');
+        $this->Cell($ancho / 3, 6, 'Trinity Technologies E.A.S', 0, 0, 'C');
+        $this->Cell($ancho / 3, 6, 'Página ' . $this->getAliasNumPage() . ' de ' . $this->getAliasNbPages(), 0, 0, 'R');
     }
 }
 
@@ -85,7 +94,7 @@ $pdf->SetTitle('Informe de ventas por cliente');
 $pdf->setPrintHeader(true);
 $pdf->setPrintFooter(true);
 $pdf->SetMargins(10, 62, 10); // deja espacio para el encabezado
-$pdf->SetAutoPageBreak(true, 12);
+$pdf->SetAutoPageBreak(true, 16); // deja espacio para el pie de página
 
 $pdf->rango_desde = $desde;
 $pdf->rango_hasta = $hasta;
