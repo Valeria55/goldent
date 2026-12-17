@@ -266,14 +266,14 @@ class deudaController
         }
         
         foreach ($clientes as $cliente) {
-            echo '<div class="cliente-item list-group-item" data-id="' . $cliente->id_cliente . '" data-nombre="' . htmlspecialchars($cliente->nombre) . '" style="cursor: pointer; margin-bottom: 5px;">';
+            echo '<div class="cliente-item list-group-item" data-id="' . $cliente->id_cliente . '" data-nombre="' . htmlspecialchars($cliente->nombre) . '" style="cursor: pointer;">';
             echo '<div class="row">';
-            echo '<div class="col-md-8">';
-            echo '<strong>' . htmlspecialchars($cliente->nombre) . '</strong>';
+            echo '<div class="col-xs-7">';
+            echo '<span class="dl-client-name">' . htmlspecialchars($cliente->nombre) . '</span>';
             echo '<br><small class="text-muted">RUC: ' . ($cliente->ruc ?: 'No especificado') . '</small>';
             echo '</div>';
-            echo '<div class="col-md-4 text-right">';
-            echo '<span class="badge badge-danger">' . number_format($cliente->total_deuda, 0, ',', '.') . '</span>';
+            echo '<div class="col-xs-5 text-right">';
+            echo '<span class="dl-client-amount dl-debe">' . number_format($cliente->total_deuda, 0, ',', '.') . '</span>';
             echo '<br><small class="text-muted">' . $cliente->cantidad_deudas . ' deuda(s)</small>';
             echo '</div>';
             echo '</div>';
@@ -291,14 +291,14 @@ class deudaController
         }
 
         foreach ($clientes as $cliente) {
-            echo '<div class="cliente-pagados-item list-group-item" data-id="' . $cliente->id_cliente . '" data-nombre="' . htmlspecialchars($cliente->nombre) . '" style="cursor: pointer; margin-bottom: 5px;">';
+            echo '<div class="cliente-pagados-item list-group-item" data-id="' . $cliente->id_cliente . '" data-nombre="' . htmlspecialchars($cliente->nombre) . '" style="cursor: pointer;">';
             echo '<div class="row">';
-            echo '<div class="col-md-8">';
-            echo '<strong>' . htmlspecialchars($cliente->nombre) . '</strong>';
+            echo '<div class="col-xs-7">';
+            echo '<span class="dl-client-name">' . htmlspecialchars($cliente->nombre) . '</span>';
             echo '<br><small class="text-muted">RUC: ' . ($cliente->ruc ?: 'No especificado') . '</small>';
             echo '</div>';
-            echo '<div class="col-md-4 text-right">';
-            echo '<span class="badge badge-success">' . number_format($cliente->total_pagado, 0, ',', '.') . '</span>';
+            echo '<div class="col-xs-5 text-right">';
+            echo '<span class="dl-client-amount">' . number_format($cliente->total_pagado, 0, ',', '.') . '</span>';
             echo '<br><small class="text-muted">' . $cliente->cantidad_recibos . ' recibo(s)</small>';
             echo '</div>';
             echo '</div>';
@@ -312,9 +312,11 @@ class deudaController
         $deudas = $this->model->listarDeudasPorCliente($id_cliente);
         
         $total = 0;
-        $html = '<div class="table-responsive"><table class="table table-bordered table-striped" style="width: 100%; margin-bottom: 0;">';
+        $vencido = 0;
+        $hoy = date('Y-m-d');
+        $html = '<div class="table-responsive"><table class="table dl-table" style="width: 100%;">';
         $html .= '<thead>';
-        $html .= '<tr style="background-color: #f8f9fa;">';
+        $html .= '<tr class="dl-thead">';
         $html .= '<th>Concepto</th>';
         $html .= '<th>Comprobante</th>';
         $html .= '<th>Fecha</th>';
@@ -346,26 +348,30 @@ class deudaController
                 }
                 if (!empty($partes_ade)) {
                     foreach ($partes_ade as $part_a) {
-                        $adelantoBadge .= '<br><span class="label label-info" style="font-size: 11px; display: inline-block; margin-top: 2px;"><i class="fa fa-hand-holding-usd"></i> Adelanto: ' . $part_a . '</span>';
+                        $adelantoBadge .= '<br><span class="dl-chip dl-chip-info">Adelanto: ' . $part_a . '</span>';
                     }
                 }
             }
 
             // Adelantos usados para cobrar esta deuda
             foreach ($this->model->listarAdelantosAplicadosDeuda($deuda->id) as $apl) {
-                $adelantoBadge .= '<br><span class="label label-success" style="font-size: 11px; display: inline-block; margin-top: 2px;"><i class="fa fa-hand-holding-usd"></i> Cobrado con adelanto #' . (int)$apl->id_adelanto . ': Gs. ' . number_format($apl->monto_aplicado, 0, ',', '.') . ' (' . date('d/m/Y', strtotime($apl->fecha)) . ')</span>';
+                $adelantoBadge .= '<br><span class="dl-chip dl-chip-ok">Cobrado con adelanto #' . (int)$apl->id_adelanto . ': Gs. ' . number_format($apl->monto_aplicado, 0, ',', '.') . ' (' . date('d/m/Y', strtotime($apl->fecha)) . ')</span>';
             }
 
+            $tieneVto = !empty($deuda->vencimiento) && date("Y", strtotime($deuda->vencimiento)) > 2000;
+            $estaVencida = $tieneVto && date('Y-m-d', strtotime($deuda->vencimiento)) < $hoy && $deuda->saldo > 0;
+            if ($estaVencida) $vencido += $deuda->saldo;
+
             $html .= '<tr>';
-            $html .= '<td>' . htmlspecialchars($deuda->concepto) . $adelantoBadge . '</td>';
-            $html .= '<td>' . ($deuda->nro_comprobante ? htmlspecialchars($deuda->nro_comprobante) : '-') . '</td>';
-            $html .= '<td>' . date("d/m/Y", strtotime($deuda->fecha)) . '</td>';
-            $html .= '<td>' . (date("Y", strtotime($deuda->vencimiento)) > 2000 ? date("d/m/Y", strtotime($deuda->vencimiento)) : '') . '</td>';
-            $html .= '<td>' . $deuda->id_venta . '</td>';
-            $html .= '<td class="text-right">' . number_format($deuda->monto, 0, ',', '.') . '</td>';
-            $html .= '<td class="text-right">' . number_format($deuda->saldo, 0, ',', '.') . '</td>';
-            $html .= '<td>';
-            $html .= '<button class="btn btn-sm btn-success cobro-especifico-btn" ';
+            $html .= '<td><span class="dl-concepto">' . htmlspecialchars($deuda->concepto) . '</span>' . $adelantoBadge . '</td>';
+            $html .= '<td>' . ($deuda->nro_comprobante ? htmlspecialchars($deuda->nro_comprobante) : '<span class="text-muted">-</span>') . '</td>';
+            $html .= '<td style="white-space:nowrap;">' . date("d/m/Y", strtotime($deuda->fecha)) . '</td>';
+            $html .= '<td style="white-space:nowrap;">' . ($tieneVto ? date("d/m/Y", strtotime($deuda->vencimiento)) : '<span class="text-muted">-</span>') . ($estaVencida ? '<br><span class="dl-chip dl-chip-danger">Vencida</span>' : '') . '</td>';
+            $html .= '<td>' . ($deuda->id_venta ? '#' . (int)$deuda->id_venta : '<span class="text-muted">-</span>') . '</td>';
+            $html .= '<td class="dl-num">' . number_format($deuda->monto, 0, ',', '.') . '</td>';
+            $html .= '<td class="dl-num dl-saldo">' . number_format($deuda->saldo, 0, ',', '.') . '</td>';
+            $html .= '<td class="text-right">';
+            $html .= '<button class="btn btn-sm btn-dl-primary cobro-especifico-btn" ';
             $html .= 'data-id="' . $deuda->id . '" ';
             $html .= 'data-concepto="' . htmlspecialchars($deuda->concepto) . '" ';
             $html .= 'data-saldo="' . number_format($deuda->saldo, 0, ',', '.') . '">';
@@ -376,9 +382,9 @@ class deudaController
         
         $html .= '</tbody>';
         $html .= '<tfoot>';
-        $html .= '<tr style="background-color: #f8f9fa; font-weight: bold;">';
-        $html .= '<td colspan="4" class="text-right">TOTAL:</td>';
-        $html .= '<td class="text-right">' . number_format($total, 0, ',', '.') . '</td>';
+        $html .= '<tr>';
+        $html .= '<td colspan="6" class="text-right">Total pendiente</td>';
+        $html .= '<td class="dl-num">' . number_format($total, 0, ',', '.') . '</td>';
         $html .= '<td></td>';
         $html .= '</tr>';
         $html .= '</tfoot>';
@@ -387,6 +393,9 @@ class deudaController
         $response = [
             'total' => $total,
             'total_formateado' => number_format($total, 0, ',', '.'),
+            'vencido' => $vencido,
+            'vencido_formateado' => number_format($vencido, 0, ',', '.'),
+            'cantidad' => count($deudas),
             'tabla_html' => $html
         ];
         

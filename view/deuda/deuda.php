@@ -1,8 +1,14 @@
-<h1 class="page-header">Lista de deudas
-    <a class="btn btn-primary" href="#clienteModal" class="btn btn-success" data-toggle="modal" data-target="#crudModal" data-c="cliente">+ Cliente</a>
-    <a class="btn btn-primary pull-right" href="#deudaModal" class="btn btn-success" data-toggle="modal" data-target="#crudModal" data-c="deuda">Agregar</a>
-</h1>
-<ul id="tab-list" class="nav nav-tabs">
+<div class="deudas-ui dl-page-head">
+    <div>
+        <h1>Cuentas por cobrar</h1>
+        <div class="dl-page-sub">Deudas pendientes, cobros y recibos por cliente</div>
+    </div>
+    <div class="dl-page-actions">
+        <a class="btn btn-default" href="#clienteModal" data-toggle="modal" data-target="#crudModal" data-c="cliente"><span class="glyphicon glyphicon-user"></span> Nuevo cliente</a>
+        <a class="btn btn-dl-primary" href="#deudaModal" data-toggle="modal" data-target="#crudModal" data-c="deuda"><span class="glyphicon glyphicon-plus"></span> Agregar deuda</a>
+    </div>
+</div>
+<ul id="tab-list" class="nav nav-tabs dl-tabs">
     <!-- <li id="deudores-tab" class=""><a href="#">Deudores</a></li> -->
     <li id="agrupados-tab" class="active"><a href="#">Por Cliente</a></li>
     <li id="pagados-tab" class=""><a href="#">Pagados</a></li>
@@ -124,20 +130,18 @@
   *                                                                       *
   *************************************************************************
 -->
-<div id="agrupados-content">
+<div class="deudas-ui" id="agrupados-content">
     <div class="row">
         <div class="col-md-4">
             <div class="panel panel-primary">
                 <div class="panel-heading">
-                    <h4>Buscar Cliente</h4>
+                    <h4>Clientes con deuda</h4>
                 </div>
                 <div class="panel-body">
-                    <input type="text" id="buscar-cliente" class="form-control" placeholder="Buscar cliente...">
-                    <br>
-                    <div id="lista-clientes" style="max-height: 400px; overflow-y: auto;">
+                    <input type="text" id="buscar-cliente" class="form-control dl-search" placeholder="Buscar por nombre o RUC...">
+                    <div id="lista-clientes" class="dl-client-list">
                         <div id="clientes-loader" style="text-align: center; padding: 50px; display: none;">
-                            <i class="fa fa-spinner fa-spin fa-2x"></i>
-                            <p>Cargando clientes...</p>
+                            <p class="text-muted">Cargando clientes...</p>
                         </div>
                         <div id="clientes-container">
                             <!-- Lista de clientes se carga aquí -->
@@ -160,24 +164,25 @@
 
                     <div id="detalle-cliente" style="display: none;">
                         <!-- Resumen del cliente -->
-                        <div class="row">
-                            <div class="col-md-6">
-                                <h5><strong>Total Adeudado:</strong> <span id="total-adeudado" class="text-danger">0</span></h5>
+                        <div class="dl-summary">
+                            <div class="dl-kpi">
+                                <div class="dl-label">Total adeudado</div>
+                                <div class="dl-kpi-value">Gs. <span id="total-adeudado">0</span></div>
                             </div>
-                            <div class="col-md-6">
-                                <div class="form-group">
-                                    <label>Pago Total:</label>
-                                    <div class="input-group">
-                                        <!-- <input type="number" id="pago-total" class="form-control" placeholder="Cantidad a pagar"> -->
-                                        <span class="input-group-btn">
-                                            <!-- <button class="btn btn-success" id="pagar-total" type="button">Pago Simple</button> -->
-                                            <button class="btn btn-info" id="pagar-total-multiple" type="button">Múltiples Métodos</button>
-                                        </span>
-                                    </div>
-                                </div>
+                            <div class="dl-kpi">
+                                <div class="dl-label">Vencido</div>
+                                <div class="dl-kpi-value dl-kpi-danger">Gs. <span id="total-vencido">0</span></div>
+                            </div>
+                            <div class="dl-kpi">
+                                <div class="dl-label">Facturas pendientes</div>
+                                <div class="dl-kpi-value" id="cantidad-deudas">0</div>
+                            </div>
+                            <div class="dl-summary-actions">
+                                <button class="btn btn-dl-primary" id="pagar-total-multiple" type="button">Registrar pago total</button>
                             </div>
                         </div>
-                        <hr>
+
+                        <div class="dl-section-title">Deudas pendientes</div>
 
                         <!-- Tabla de deudas del cliente -->
                         <div id="deudas-cliente-container" class="table-responsive" style="overflow-x: auto;">
@@ -185,9 +190,9 @@
                         </div>
 
                         <!-- Panel de pagos múltiples registrados -->
-                        <div class="panel panel-warning" style="margin-top: 20px;">
+                        <div class="panel panel-default dl-sub-panel">
                             <div class="panel-heading">
-                                <h5><i class="fa fa-history"></i> Pagos Múltiples Registrados</h5>
+                                <h5>Pagos registrados</h5>
                             </div>
                             <div class="panel-body">
                                 <div id="pagos-multiples-container">
@@ -199,9 +204,9 @@
                         </div>
 
                         <!-- Contenedor de Recibos Anulados -->
-                        <div class="panel panel-danger" style="margin-top: 20px;">
+                        <div class="panel panel-default dl-sub-panel">
                             <div class="panel-heading">
-                                <h5><i class="fa fa-ban"></i> Recibos Anulados</h5>
+                                <h5>Recibos anulados</h5>
                             </div>
                             <div class="panel-body">
                                 <div id="recibos-anulados-pagados-container">
@@ -213,9 +218,9 @@
                         </div>
                     </div>
 
-                    <div id="mensaje-seleccionar" class="text-center" style="padding: 50px;">
-                        <i class="fa fa-hand-pointer-o fa-3x text-muted"></i>
-                        <p class="text-muted">Selecciona un cliente de la lista para ver sus deudas</p>
+                    <div id="mensaje-seleccionar" class="text-center dl-empty">
+                        <span class="glyphicon glyphicon-user dl-empty-icon"></span>
+                        <p class="text-muted">Seleccione un cliente de la lista para ver sus deudas</p>
                     </div>
                 </div>
             </div>
@@ -230,20 +235,18 @@
   *                                                                       *
   *************************************************************************
 -->
-<div id="pagados-content" style="display: none;">
+<div class="deudas-ui" id="pagados-content" style="display: none;">
     <div class="row">
         <div class="col-md-4">
             <div class="panel panel-primary">
                 <div class="panel-heading">
-                    <h4>Buscar Cliente</h4>
+                    <h4>Clientes con pagos</h4>
                 </div>
                 <div class="panel-body">
-                    <input type="text" id="buscar-cliente-pagados" class="form-control" placeholder="Buscar cliente...">
-                    <br>
-                    <div id="lista-clientes-pagados" style="max-height: 400px; overflow-y: auto;">
+                    <input type="text" id="buscar-cliente-pagados" class="form-control dl-search" placeholder="Buscar por nombre o RUC...">
+                    <div id="lista-clientes-pagados" class="dl-client-list">
                         <div id="clientes-pagados-loader" style="text-align: center; padding: 50px; display: none;">
-                            <i class="fa fa-spinner fa-spin fa-2x"></i>
-                            <p>Cargando clientes...</p>
+                            <p class="text-muted">Cargando clientes...</p>
                         </div>
                         <div id="clientes-pagados-container">
                             <!-- Lista de clientes con pagos se carga aquí -->
@@ -261,9 +264,9 @@
                 </div>
                 <div class="panel-body">
                     <div id="detalle-pagados" style="display: none;">
-                        <div class="panel panel-warning" style="margin-top: 0;">
+                        <div class="panel panel-default dl-sub-panel" style="margin-top: 0;">
                             <div class="panel-heading">
-                                <h5><i class="fa fa-history"></i> Pagos Múltiples Registrados</h5>
+                                <h5>Pagos registrados</h5>
                             </div>
                             <div class="panel-body">
                                 <div id="pagos-multiples-pagados-container">
@@ -274,9 +277,9 @@
                             </div>
                         </div>
 
-                        <div class="panel panel-danger" style="margin-top: 20px;">
+                        <div class="panel panel-default dl-sub-panel">
                             <div class="panel-heading">
-                                <h5><i class="fa fa-ban"></i> Recibos Anulados</h5>
+                                <h5>Recibos anulados</h5>
                             </div>
                             <div class="panel-body">
                                 <div id="recibos-anulados-pagados2-container">
@@ -288,9 +291,9 @@
                         </div>
                     </div>
 
-                    <div id="mensaje-seleccionar-pagados" class="text-center" style="padding: 50px;">
-                        <i class="fa fa-hand-pointer-o fa-3x text-muted"></i>
-                        <p class="text-muted">Selecciona un cliente de la lista para ver sus pagos</p>
+                    <div id="mensaje-seleccionar-pagados" class="text-center dl-empty">
+                        <span class="glyphicon glyphicon-user dl-empty-icon"></span>
+                        <p class="text-muted">Seleccione un cliente de la lista para ver sus pagos</p>
                     </div>
                 </div>
             </div>
@@ -305,7 +308,7 @@
   *                                                                       *
   *************************************************************************
 -->
-<div id="recibos-content" style="display: none;">
+<div class="deudas-ui" id="recibos-content" style="display: none;">
     <div class="row">
         <div class="col-md-4">
             <div class="panel panel-primary">
@@ -317,8 +320,7 @@
                     <br>
                     <div id="lista-clientes-recibo" style="max-height: 400px; overflow-y: auto;">
                         <div id="clientes-recibo-loader" style="text-align: center; padding: 50px; display: none;">
-                            <i class="fa fa-spinner fa-spin fa-2x"></i>
-                            <p>Cargando clientes...</p>
+                            <p class="text-muted">Cargando clientes...</p>
                         </div>
                         <div id="clientes-recibo-container">
                             <!-- Lista de clientes para recibos se carga aquí -->
@@ -354,6 +356,73 @@
 <?php include("view/venta/detalles-modal.php"); ?>
 <?php include("view/deuda/cobros-modal.php"); ?>
 <?php include("view/deuda/rango-modal.php"); ?>
+
+<!-- Estilos de la vista de deudas (listas, tablas y resumen) -->
+<style>
+    .deudas-ui { color: #3e4c59; }
+    .dl-page-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; padding: 18px 0 14px; margin: 10px 0 16px; border-bottom: 1px solid #e4e8ed; }
+    .dl-page-head h1 { margin: 0; font-size: 24px; font-weight: 600; color: #1f2d3d; }
+    .dl-page-sub { font-size: 13px; color: #7b8794; margin-top: 4px; }
+    .dl-page-actions .btn { margin-left: 6px; }
+    .deudas-ui .btn-dl-primary, .dl-page-head .btn-dl-primary { background: #1f3a5f; border-color: #1f3a5f; color: #fff; }
+    .deudas-ui .btn-dl-primary:hover, .deudas-ui .btn-dl-primary:focus { background: #16304f; border-color: #16304f; color: #fff; }
+    .dl-tabs { border-bottom: 1px solid #e4e8ed; margin-bottom: 18px; }
+    .dl-tabs > li > a { color: #616e7c; border: 0 !important; border-bottom: 2px solid transparent !important; border-radius: 0; padding: 10px 16px; font-weight: 500; }
+    .dl-tabs > li > a:hover { background: transparent; color: #1f2d3d; }
+    .dl-tabs > li.active > a, .dl-tabs > li.active > a:hover, .dl-tabs > li.active > a:focus { color: #1f3a5f; background: transparent; border-bottom-color: #1f3a5f !important; }
+
+    .deudas-ui .panel { border: 1px solid #e4e8ed; border-radius: 6px; box-shadow: none; background: #fff; }
+    .deudas-ui .panel > .panel-heading { background: #fff !important; background-image: none !important; color: #1f2d3d; border-bottom: 1px solid #eef1f4; border-radius: 6px 6px 0 0; padding: 12px 16px; filter: none; }
+    .deudas-ui .panel > .panel-heading h4, .deudas-ui .panel > .panel-heading h5 { margin: 0; font-size: 14px; font-weight: 600; color: #1f2d3d; line-height: 22px; }
+    .deudas-ui .dl-sub-panel { margin-top: 20px; }
+    .deudas-ui .dl-sub-panel > .panel-heading { background: #f8fafc !important; padding: 9px 14px; }
+    .deudas-ui .dl-sub-panel > .panel-heading h5 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #616e7c; }
+    .deudas-ui .dl-sub-panel > .panel-body { padding: 0; }
+    .deudas-ui .dl-sub-panel > .panel-body > div > .text-center { padding: 18px; }
+    .deudas-ui .dl-sub-panel .table-responsive { margin-bottom: 0; border: 0; }
+
+    .deudas-ui .dl-search { margin-bottom: 12px; }
+    .deudas-ui .dl-client-list { max-height: 520px; overflow-y: auto; margin: 0 -15px -15px; border-top: 1px solid #eef1f4; }
+    .deudas-ui .cliente-item, .deudas-ui .cliente-pagados-item, .deudas-ui .cliente-recibo-item { border: 0; border-bottom: 1px solid #eef1f4; border-left: 3px solid transparent; border-radius: 0 !important; margin: 0 !important; padding: 10px 14px; transition: background .12s; }
+    .deudas-ui .cliente-item:hover, .deudas-ui .cliente-pagados-item:hover, .deudas-ui .cliente-recibo-item:hover { background: #f5f7fa; }
+    .deudas-ui .cliente-item.active, .deudas-ui .cliente-pagados-item.active, .deudas-ui .cliente-recibo-item.active { background: #eef3f9 !important; border-left-color: #1f3a5f; color: inherit; }
+    .deudas-ui .cliente-item.active .text-muted, .deudas-ui .cliente-pagados-item.active .text-muted { color: #7b8794; }
+    .deudas-ui .dl-client-name { color: #1f2d3d; font-weight: 600; }
+    .deudas-ui .dl-client-amount { font-weight: 600; color: #1f2d3d; white-space: nowrap; }
+    .deudas-ui .dl-client-amount.dl-debe { color: #b42318; }
+
+    .deudas-ui .dl-summary { display: flex; align-items: center; gap: 0; border: 1px solid #e4e8ed; border-radius: 6px; background: #f8fafc; margin-bottom: 18px; }
+    .deudas-ui .dl-kpi { padding: 12px 18px; border-right: 1px solid #e4e8ed; }
+    .deudas-ui .dl-kpi-value { font-size: 19px; font-weight: 700; color: #1f2d3d; margin-top: 2px; white-space: nowrap; }
+    .deudas-ui .dl-kpi-danger { color: #b42318; }
+    .deudas-ui .dl-summary-actions { margin-left: auto; padding: 12px 18px; }
+    .deudas-ui .dl-label, .deudas-ui .dl-section-title { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #7b8794; }
+    .deudas-ui .dl-section-title { margin-bottom: 8px; }
+
+    .deudas-ui .dl-table { margin-bottom: 0; background: #fff; border: 1px solid #e4e8ed; font-size: 13px; }
+    .deudas-ui .dl-sub-panel .dl-table { border: 0; }
+    .deudas-ui .dl-table > thead > tr.dl-thead > th { background: #f5f7fa; color: #616e7c; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid #e4e8ed; border-top: 0; padding: 9px 10px; white-space: nowrap; }
+    .deudas-ui .dl-table > tbody > tr > td, .deudas-ui .dl-table > tfoot > tr > td { padding: 9px 10px; border-top: 1px solid #eef1f4; vertical-align: middle; }
+    .deudas-ui .dl-table > tbody > tr:hover > td { background: #fafbfc; }
+    .deudas-ui .dl-table > tfoot > tr > td { background: #f8fafc; font-weight: 700; color: #1f2d3d; border-top: 1px solid #e4e8ed; }
+    .deudas-ui .dl-table .dl-num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .deudas-ui .dl-table .dl-saldo { font-weight: 600; color: #1f2d3d; }
+    .deudas-ui .dl-row-anulado > td { color: #9aa5b1; }
+    .deudas-ui .dl-row-anulado > td strong { text-decoration: line-through; }
+    .deudas-ui .dl-concepto { color: #1f2d3d; }
+
+    .deudas-ui .dl-chip { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 3px; font-size: 11px; line-height: 17px; border: 1px solid #d9e2ec; background: #f5f7fa; color: #486581; white-space: nowrap; }
+    .deudas-ui .dl-chip-info { border-color: #cfdcec; background: #eef3f9; color: #1f3a5f; }
+    .deudas-ui .dl-chip-ok { border-color: #c8e6d4; background: #effaf3; color: #1e6b43; }
+    .deudas-ui .dl-chip-danger { border-color: #f3c7c3; background: #fdf1f0; color: #b42318; }
+    .deudas-ui .dl-btn-danger { color: #b42318; }
+    .deudas-ui .dl-btn-danger:hover { color: #fff; background: #b42318; border-color: #b42318; }
+    .deudas-ui .btn-group > .btn + .btn { margin-left: -1px; }
+    .deudas-ui .dl-empty { padding: 60px 20px; }
+    .deudas-ui .dl-empty-icon { font-size: 34px; color: #cbd2d9; margin-bottom: 10px; }
+    .deudas-ui #div-obs-cliente-deuda { border: 1px solid #f5dfb0 !important; border-left: 3px solid #d69e2e !important; background: #fffbf0; color: #7a5a1c; font-size: 13px !important; border-radius: 4px; }
+    @media (max-width: 991px) { .deudas-ui .dl-summary { flex-wrap: wrap; } .deudas-ui .dl-summary-actions { margin-left: 0; width: 100%; } }
+</style>
 
 <!-- Estilos de los formularios de cobro (Cobrar / Pago total) -->
 <style>
@@ -912,8 +981,8 @@
                 pago.adelantos_usados.split(',').forEach(function(par) {
                     var partes = par.split(':');
                     html += (html ? '<br>' : '') +
-                        '<span class="label label-info" style="font-size: 11px; display: inline-block; margin-top: 2px;" title="Descontado de un adelanto a favor del cliente (no genera ingreso)">' +
-                        '<i class="fa fa-hand-holding-usd"></i> Adelanto #' + esc(partes[0]) + ': Gs. ' + formatearNumero(partes[1]) + '</span>';
+                        '<span class="dl-chip dl-chip-info" title="Descontado de un adelanto a favor del cliente (no genera ingreso)">' +
+                        'Adelanto #' + esc(partes[0]) + ': Gs. ' + formatearNumero(partes[1]) + '</span>';
                 });
             }
             return html || ('<small>' + pago.cantidad_metodos + ' método(s)</small>');
@@ -1102,6 +1171,7 @@
             clienteSeleccionadoNombre = nombreCliente;
             $('#cliente-seleccionado-titulo').text('Deudas de: ' + nombreCliente +' ('+ idCliente+')');
             $('.btn-estado-cuenta[data-origen="deudas"]').show();
+            $('.cliente-item').removeClass('active').filter('[data-id="' + idCliente + '"]').addClass('active');
             $('#mensaje-seleccionar').hide();
             $('#detalle-cliente').show();
 
@@ -1132,6 +1202,8 @@
                 success: function(response) {
                     var data = JSON.parse(response);
                     $('#total-adeudado').text(data.total_formateado);
+                    $('#total-vencido').text(data.vencido_formateado || '0');
+                    $('#cantidad-deudas').text(data.cantidad || 0);
                     $('#deudas-cliente-container').html(data.tabla_html);
 
                     // Cargar pagos múltiples del cliente
@@ -1177,6 +1249,7 @@
             clienteSeleccionadoPagadosNombre = nombreCliente;
             $('#cliente-pagados-titulo').text('Pagos de: ' + nombreCliente + ' (' + idCliente + ')');
             $('.btn-estado-cuenta[data-origen="pagados"]').show();
+            $('.cliente-pagados-item').removeClass('active').filter('[data-id="' + idCliente + '"]').addClass('active');
             $('#mensaje-seleccionar-pagados').hide();
             $('#detalle-pagados').show();
 
@@ -1197,9 +1270,9 @@
 
                     if (data.success && data.pagos.length > 0) {
                         var html = '<div class="table-responsive">';
-                        html += '<table class="table table-bordered table-striped table-condensed">';
+                        html += '<table class="table dl-table">';
                         html += '<thead>';
-                        html += '<tr style="background-color: #f39c12; color: white;">';
+                        html += '<tr class="dl-thead">';
                         html += '<th>Recibo N°</th>';
                         html += '<th>Fecha</th>';
                         html += '<th>Métodos</th>';
@@ -1219,18 +1292,18 @@
                             html += '<td class="text-right"><strong>' + formatearNumero(pago.total_monto) + '</strong></td>';
                             html += '<td>';
                             html += '<div class="btn-group" role="group">';
-                            html += '<button class="btn btn-xs btn-primary ver-recibo-btn" ';
+                            html += '<button class="btn btn-xs btn-default ver-recibo-btn" ';
                             html += 'data-grupo-id="' + pago.grupo_id + '" ';
                             html += 'data-tiene-recibo="' + (pago.nro_recibo ? 1 : 0) + '" ';
                             html += 'title="Ver recibo PDF">';
-                            html += '<i class="fa fa-file-pdf-o"></i> PDF';
+                            html += 'Ver PDF';
                             html += '</button>';
-                            html += '<button class="btn btn-xs btn-danger revertir-pago-btn" ';
+                            html += '<button class="btn btn-xs btn-default dl-btn-danger revertir-pago-btn" ';
                             html += 'data-grupo-id="' + pago.grupo_id + '" ';
                             html += 'data-total="' + pago.total_monto + '" ';
                             html += 'data-adelantos="' + (pago.adelantos_usados || '') + '" ';
                             html += 'title="Revertir pago múltiple">';
-                            html += '<i class="fa fa-undo"></i> Revertir';
+                            html += 'Revertir';
                             html += '</button>';
                             html += '</div>';
                             html += '</td>';
@@ -1245,7 +1318,7 @@
                     } else {
                         $('#pagos-multiples-pagados-container').html(
                             '<div class="text-center text-muted">' +
-                            '<i class="fa fa-info-circle"></i> No hay pagos múltiples registrados para este cliente' +
+                            'No hay pagos múltiples registrados para este cliente' +
                             '</div>'
                         );
                     }
@@ -1273,7 +1346,7 @@
                         } else {
                             $('#recibos-anulados-pagados2-container').html(
                                 '<div class="text-center text-muted">' +
-                                '<i class="fa fa-info-circle"></i> No hay recibos anulados para este cliente' +
+                                'No hay recibos anulados para este cliente' +
                                 '</div>'
                             );
                         }
@@ -1295,16 +1368,16 @@
             if (!recibos || recibos.length === 0) {
                 $('#recibos-anulados-pagados2-container').html(
                     '<div class="text-center text-muted">' +
-                    '<i class="fa fa-info-circle"></i> No hay recibos anulados para este cliente' +
+                    'No hay recibos anulados para este cliente' +
                     '</div>'
                 );
                 return;
             }
 
             var html = '<div class="table-responsive">';
-            html += '<table class="table table-bordered table-striped table-condensed">';
+            html += '<table class="table dl-table">';
             html += '<thead>';
-            html += '<tr style="background-color: #d9534f; color: white;">';
+            html += '<tr class="dl-thead">';
             html += '<th>Recibo N°</th>';
             html += '<th>Fecha</th>';
             html += '<th>Total</th>';
@@ -1316,15 +1389,15 @@
             html += '<tbody>';
 
             recibos.forEach(function(recibo) {
-                html += '<tr style="background-color: #f2dede;">';
+                html += '<tr class="dl-row-anulado">';
                 html += '<td><strong>' + (recibo.nro_recibo || 'N/A') + '</strong></td>';
                 html += '<td>' + formatearFecha(recibo.fecha_recibo) + '</td>';
                 html += '<td class="text-right"><strong>' + formatearNumero(recibo.total_recibo) + '</strong></td>';
                 html += '<td class="text-center">' + recibo.cantidad_deudas + '</td>';
                 html += '<td>' + (recibo.usuario_nombre || 'N/A') + '</td>';
                 html += '<td>';
-                html += '<button class="btn btn-xs btn-danger btn-pdf-anulado" data-grupo-id="' + recibo.grupo_pago_id + '" title="Ver PDF del recibo anulado">';
-                html += '<i class="fa fa-file-pdf-o"></i> PDF';
+                html += '<button class="btn btn-xs btn-default btn-pdf-anulado" data-grupo-id="' + recibo.grupo_pago_id + '" title="Ver PDF del recibo anulado">';
+                html += 'Ver PDF';
                 html += '</button>';
                 html += '</td>';
                 html += '</tr>';
@@ -1353,9 +1426,9 @@
 
                     if (data.success && data.pagos.length > 0) {
                         var html = '<div class="table-responsive">';
-                        html += '<table class="table table-bordered table-striped table-condensed">';
+                        html += '<table class="table dl-table">';
                         html += '<thead>';
-                        html += '<tr style="background-color: #f39c12; color: white;">';
+                        html += '<tr class="dl-thead">';
                         html += '<th>Recibo N°</th>';
                         html += '<th>Fecha</th>';
                         html += '<th>Métodos</th>';
@@ -1375,18 +1448,18 @@
                             html += '<td class="text-right"><strong>' + formatearNumero(pago.total_monto) + '</strong></td>';
                             html += '<td>';
                             html += '<div class="btn-group" role="group">';
-                            html += '<button class="btn btn-xs btn-primary ver-recibo-btn" ';
+                            html += '<button class="btn btn-xs btn-default ver-recibo-btn" ';
                             html += 'data-grupo-id="' + pago.grupo_id + '" ';
                             html += 'data-tiene-recibo="' + (pago.nro_recibo ? 1 : 0) + '" ';
                             html += 'title="Ver recibo PDF">';
-                            html += '<i class="fa fa-file-pdf-o"></i> PDF';
+                            html += 'Ver PDF';
                             html += '</button>';
-                            html += '<button class="btn btn-xs btn-danger revertir-pago-btn" ';
+                            html += '<button class="btn btn-xs btn-default dl-btn-danger revertir-pago-btn" ';
                             html += 'data-grupo-id="' + pago.grupo_id + '" ';
                             html += 'data-total="' + pago.total_monto + '" ';
                             html += 'data-adelantos="' + (pago.adelantos_usados || '') + '" ';
                             html += 'title="Revertir pago múltiple">';
-                            html += '<i class="fa fa-undo"></i> Revertir';
+                            html += 'Revertir';
                             html += '</button>';
                             html += '</div>';
                             html += '</td>';
@@ -1404,7 +1477,7 @@
                     } else {
                         $('#pagos-multiples-container').html(
                             '<div class="text-center text-muted">' +
-                            '<i class="fa fa-info-circle"></i> No hay pagos múltiples registrados para este cliente' +
+                            'No hay pagos múltiples registrados para este cliente' +
                             '</div>'
                         );
 
@@ -2230,9 +2303,9 @@
             }
 
             var html = '<div class="table-responsive">' +
-                '<table class="table table-striped table-bordered">' +
+                '<table class="table dl-table">' +
                 '<thead>' +
-                '<tr style="background-color: #5cb85c; color: white;">' +
+                '<tr class="dl-thead">' +
                 '<th>Fecha</th>' +
                 '<th>Recibo Nº</th>' +
                 '<th>Total</th>' +
@@ -2280,7 +2353,7 @@
                         } else {
                             $('#recibos-anulados-pagados-container').html(
                                 '<div class="text-center text-muted">' +
-                                '<i class="fa fa-info-circle"></i> No hay recibos anulados para este cliente' +
+                                'No hay recibos anulados para este cliente' +
                                 '</div>'
                             );
                         }
@@ -2302,16 +2375,16 @@
             if (!recibos || recibos.length === 0) {
                 $('#recibos-anulados-pagados-container').html(
                     '<div class="text-center text-muted">' +
-                    '<i class="fa fa-info-circle"></i> No hay recibos anulados para este cliente' +
+                    'No hay recibos anulados para este cliente' +
                     '</div>'
                 );
                 return;
             }
 
             var html = '<div class="table-responsive">';
-            html += '<table class="table table-bordered table-striped table-condensed">';
+            html += '<table class="table dl-table">';
             html += '<thead>';
-            html += '<tr style="background-color: #d9534f; color: white;">';
+            html += '<tr class="dl-thead">';
             html += '<th>Recibo N°</th>';
             html += '<th>Fecha</th>';
             html += '<th>Total</th>';
@@ -2323,15 +2396,15 @@
             html += '<tbody>';
 
             recibos.forEach(function(recibo) {
-                html += '<tr style="background-color: #f2dede;">';
+                html += '<tr class="dl-row-anulado">';
                 html += '<td><strong>' + (recibo.nro_recibo || 'N/A') + '</strong></td>';
                 html += '<td>' + formatearFecha(recibo.fecha_recibo) + '</td>';
                 html += '<td class="text-right"><strong>' + formatearNumero(recibo.total_recibo) + '</strong></td>';
                 html += '<td class="text-center">' + recibo.cantidad_deudas + '</td>';
                 html += '<td>' + (recibo.usuario_nombre || 'N/A') + '</td>';
                 html += '<td>';
-                html += '<button class="btn btn-xs btn-danger btn-pdf-anulado" data-grupo-id="' + recibo.grupo_pago_id + '" title="Ver PDF del recibo anulado">';
-                html += '<i class="fa fa-file-pdf-o"></i> PDF';
+                html += '<button class="btn btn-xs btn-default btn-pdf-anulado" data-grupo-id="' + recibo.grupo_pago_id + '" title="Ver PDF del recibo anulado">';
+                html += 'Ver PDF';
                 html += '</button>';
                 html += '</td>';
                 html += '</tr>';
