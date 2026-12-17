@@ -60,7 +60,7 @@
                                 if (!empty($id_a_tbl)) {
                                     $ade_t = $this->adelanto->Obtener($id_a_tbl);
                                     if ($ade_t) {
-                                        $txt_t = 'Gs. ' . number_format($ade_t->monto, 0, ',', '.');
+                                        $txt_t = 'Gs. ' . number_format($this->adelanto->MontoEnPresupuesto($ade_t, $r->id_presupuesto ?? 0), 0, ',', '.');
                                         if (!empty($ade_t->fecha)) $txt_t .= ' (' . date('d/m/Y', strtotime($ade_t->fecha)) . ')';
                                         $partes_tbl[] = $txt_t;
                                     }
@@ -603,6 +603,133 @@
             });
         }
 
+        // ================================
+        // ADELANTOS A FAVOR DEL CLIENTE (para descontar en los cobros)
+        // ================================
+        function htmlPanelAdelantos(sufijo) {
+            return `
+                <div class="panel panel-warning" id="panel-adelantos-${sufijo}" style="display:none;">
+                    <div class="panel-heading">
+                        <h5 style="margin:0;"><i class="fa fa-hand-holding-usd"></i> Adelantos a favor del cliente
+                            <small>(marque y elija cuánto usar; puede usar solo una parte)</small>
+                        </h5>
+                    </div>
+                    <div class="panel-body" style="max-height: 200px; overflow-y: auto; padding-top: 5px; padding-bottom: 5px;">
+                        <div id="lista-adelantos-${sufijo}"></div>
+                    </div>
+                </div>`;
+        }
+
+        // Carga los adelantos con saldo disponible del cliente.
+        // Cada uno tiene un checkbox y un "monto a usar" (puede usarse solo una parte).
+        // montoObjetivo: saldo a cubrir (para precargar el monto al marcar).
+        function cargarAdelantosCliente(idCliente, sufijo, onChange, montoObjetivo) {
+            var $panel = $('#panel-adelantos-' + sufijo);
+            var $lista = $('#lista-adelantos-' + sufijo);
+            $lista.empty();
+            $panel.hide();
+            if (!idCliente) return;
+
+            $.ajax({
+                url: '?c=deuda&a=adelantosPendientesCliente',
+                method: 'GET',
+                data: { id_cliente: idCliente },
+                cache: false,
+                dataType: 'json',
+                success: function(resp) {
+                    var lista = (resp && resp.adelantos) ? resp.adelantos : [];
+                    if (!lista.length) return;
+
+                    // Más antiguos primero
+                    lista.sort(function(a, b) { return parseInt(a.id) - parseInt(b.id); });
+
+                    lista.forEach(function(a) {
+                        var monto = Math.round(parseFloat(a.monto) || 0);
+                        var disponible = Math.round(parseFloat(a.saldo) || 0);
+                        if (disponible <= 0) return;
+
+                        var $chk = $('<input type="checkbox" class="adelanto-chk">').val(a.id);
+                        var $input = $('<input type="number" class="form-control input-sm adelanto-monto" min="1" step="1" placeholder="Monto a usar" disabled>')
+                            .attr('max', disponible)
+                            .attr('data-disponible', disponible);
+
+                        var detalle = (a.fecha ? new Date(a.fecha.replace(' ', 'T')).toLocaleDateString('es-ES') : '') +
+                            (a.forma_pago ? ' · ' + a.forma_pago : '') +
+                            (a.descripcion ? ' · ' + a.descripcion : '');
+                        var textoDisp = 'Disponible: Gs. ' + formatearNumero(disponible) +
+                            (disponible < monto ? ' (de Gs. ' + formatearNumero(monto) + ')' : '');
+
+                        var $fila = $('<div class="row adelanto-item" style="margin-bottom: 6px;">')
+                            .append($('<div class="col-xs-8">').append(
+                                $('<div class="checkbox" style="margin: 4px 0;">').append(
+                                    $('<label>').append($chk).append(' ')
+                                        .append($('<strong>').text('Adelanto #' + a.id + ' — ' + textoDisp))
+                                        .append($('<br>'))
+                                        .append($('<small class="text-muted">').text(detalle))
+                                )
+                            ))
+                            .append($('<div class="col-xs-4">').append($input));
+                        $lista.append($fila);
+
+                        $chk.on('change', function() {
+                            if ($(this).is(':checked')) {
+                                // Precargar con lo que falta cubrir (sin pasar el disponible)
+                                var usado = adelantosSeleccionados(sufijo).total;
+                                var falta = Math.max(0, Math.round((typeof montoObjetivo === 'function' ? montoObjetivo() : montoObjetivo) - usado));
+                                $input.prop('disabled', false).val(Math.min(disponible, falta) || '').focus();
+                            } else {
+                                $input.val('').prop('disabled', true);
+                            }
+                            onChange();
+                        });
+                        $input.on('input change', onChange);
+                    });
+
+                    if ($lista.children().length) $panel.show();
+                }
+            });
+        }
+
+        // Celda "Métodos" de la lista de pagos: métodos con dinero + adelantos usados
+        function htmlMetodosPago(pago) {
+            var esc = function(t) { return $('<div>').text(t || '').html(); };
+            var html = '';
+            if (pago.metodos_dinero) {
+                html += '<small>' + esc(pago.metodos_dinero) + '</small>';
+            }
+            if (pago.adelantos_usados) {
+                pago.adelantos_usados.split(',').forEach(function(par) {
+                    var partes = par.split(':');
+                    html += (html ? '<br>' : '') +
+                        '<span class="label label-info" style="font-size: 11px; display: inline-block; margin-top: 2px;" title="Descontado de un adelanto a favor del cliente (no genera ingreso)">' +
+                        '<i class="fa fa-hand-holding-usd"></i> Adelanto #' + esc(partes[0]) + ': Gs. ' + formatearNumero(partes[1]) + '</span>';
+                });
+            }
+            return html || ('<small>' + pago.cantidad_metodos + ' método(s)</small>');
+        }
+
+        // Adelantos marcados: { items: [{id, monto}], total: Gs, error: texto o '' }
+        function adelantosSeleccionados(sufijo) {
+            var items = [];
+            var total = 0;
+            var error = '';
+            $('#lista-adelantos-' + sufijo + ' .adelanto-item').each(function() {
+                var $chk = $(this).find('.adelanto-chk');
+                if (!$chk.is(':checked')) return;
+                var $input = $(this).find('.adelanto-monto');
+                var monto = Math.round(parseFloat($input.val()) || 0);
+                var disponible = parseFloat($input.attr('data-disponible')) || 0;
+                if (monto > disponible) {
+                    error = 'El monto a usar del adelanto #' + $chk.val() + ' supera su disponible (Gs. ' + formatearNumero(disponible) + ').';
+                }
+                if (monto > 0) {
+                    items.push({ id: parseInt($chk.val()), monto: monto });
+                    total += monto;
+                }
+            });
+            return { items: items, total: total, error: error };
+        }
+
         // Función para generar opciones de métodos de pago
         function generarOpcionesMetodos(seleccionado = '') {
             var opciones = '<option value="">Método</option>';
@@ -795,7 +922,7 @@
                             html += '<tr>';
                             html += '<td><strong>' + (pago.nro_recibo || 'N/A') + '</strong></td>';
                             html += '<td>' + new Date(pago.fecha_pago).toLocaleDateString('es-PY') + '</td>';
-                            html += '<td><small>' + pago.cantidad_metodos + ' método(s)</small></td>';
+                            html += '<td>' + htmlMetodosPago(pago) + '</td>';
                             html += '<td><small>' + pago.deudas_afectadas.split(',').length + ' deuda(s)</small></td>';
                             html += '<td class="text-right"><strong>' + formatearNumero(pago.total_monto) + '</strong></td>';
                             html += '<td>';
@@ -809,6 +936,7 @@
                             html += '<button class="btn btn-xs btn-danger revertir-pago-btn" ';
                             html += 'data-grupo-id="' + pago.grupo_id + '" ';
                             html += 'data-total="' + pago.total_monto + '" ';
+                            html += 'data-adelantos="' + (pago.adelantos_usados || '') + '" ';
                             html += 'title="Revertir pago múltiple">';
                             html += '<i class="fa fa-undo"></i> Revertir';
                             html += '</button>';
@@ -950,7 +1078,7 @@
                             html += '<tr>';
                             html += '<td><strong>' + (pago.nro_recibo || 'N/A') + '</strong></td>';
                             html += '<td>' + new Date(pago.fecha_pago).toLocaleDateString('es-PY') + '</td>';
-                            html += '<td><small>' + pago.cantidad_metodos + ' método(s)</small></td>';
+                            html += '<td>' + htmlMetodosPago(pago) + '</td>';
                             html += '<td><small>' + pago.deudas_afectadas.split(',').length + ' deuda(s)</small></td>';
                             html += '<td class="text-right"><strong>' + formatearNumero(pago.total_monto) + '</strong></td>';
                             html += '<td>';
@@ -964,6 +1092,7 @@
                             html += '<button class="btn btn-xs btn-danger revertir-pago-btn" ';
                             html += 'data-grupo-id="' + pago.grupo_id + '" ';
                             html += 'data-total="' + pago.total_monto + '" ';
+                            html += 'data-adelantos="' + (pago.adelantos_usados || '') + '" ';
                             html += 'title="Revertir pago múltiple">';
                             html += '<i class="fa fa-undo"></i> Revertir';
                             html += '</button>';
@@ -1007,11 +1136,29 @@
             var grupoId = $(this).data('grupo-id');
             var total = $(this).data('total');
 
-            var mensaje = 'Esta acción revertirá el pago múltiple por ' + formatearNumero(total) + ' Gs.\n\n';
-            mensaje += 'Se restaurarán los saldos de las deudas afectadas.\n';
-            mensaje += '¿Está seguro de continuar?';
+            var adelantosTxt = String($(this).data('adelantos') || '');
 
-            if (confirm(mensaje)) {
+            var mensaje = 'Se revertirá el pago por <strong>Gs. ' + formatearNumero(total) + '</strong>.<br><br>';
+            mensaje += 'Se restaurarán los saldos de las deudas afectadas.';
+            if (adelantosTxt) {
+                // Solo vuelve lo usado en ESTE cobro; lo usado en presupuestos/ventas no cambia
+                adelantosTxt.split(',').forEach(function(par) {
+                    var partes = par.split(':');
+                    mensaje += '<br>Se devolverán <strong>Gs. ' + formatearNumero(partes[1]) + '</strong> al disponible del <strong>Adelanto #' + $('<div>').text(partes[0]).html() + '</strong>.';
+                });
+            }
+
+            Swal.fire({
+                icon: 'warning',
+                title: '¿Revertir este pago?',
+                html: mensaje,
+                showCancelButton: true,
+                confirmButtonText: 'Sí, revertir',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#d33',
+                reverseButtons: true
+            }).then(function(r) {
+                if (!r.isConfirmed) return;
                 $.ajax({
                     url: '?c=deuda&a=revertirPagoMultiple',
                     method: 'POST',
@@ -1021,7 +1168,7 @@
                     success: function(response) {
                         var resultado = JSON.parse(response);
                         if (resultado.success) {
-                            alert('Pago revertido correctamente');
+                            Swal.fire({ icon: 'success', title: 'Pago revertido correctamente' });
                             // Recargar las deudas del cliente
                             if (clienteSeleccionado) {
                                 seleccionarCliente(clienteSeleccionado, clienteSeleccionadoNombre || '');
@@ -1031,14 +1178,14 @@
                                 seleccionarClientePagados(clienteSeleccionadoPagados, clienteSeleccionadoPagadosNombre || '');
                             }
                         } else {
-                            alert('Error: ' + resultado.message);
+                            Swal.fire({ icon: 'error', title: 'Error', text: resultado.message });
                         }
                     },
                     error: function() {
-                        alert('Error al revertir el pago');
+                        Swal.fire({ icon: 'error', title: 'Error', text: 'Error al revertir el pago' });
                     }
                 });
-            }
+            });
         });
 
         // Manejar ver recibo desde pagos múltiples
@@ -1094,24 +1241,34 @@
         $('#pagar-total').click(function() {
             var cantidad = parseFloat($('#pago-total').val());
             if (!cantidad || cantidad <= 0) {
-                alert('Por favor ingrese una cantidad válida');
+                Swal.fire({ icon: 'warning', title: 'Atención', text: 'Por favor ingrese una cantidad válida' });
                 return;
             }
 
             if (!clienteSeleccionado) {
-                alert('No hay cliente seleccionado');
+                Swal.fire({ icon: 'warning', title: 'Atención', text: 'No hay cliente seleccionado' });
                 return;
             }
 
-            if (confirm('¿Confirma el pago de ' + cantidad + ' con método simple (Efectivo)?')) {
-                realizarPagoTotal(clienteSeleccionado, cantidad);
-            }
+            Swal.fire({
+                icon: 'question',
+                title: '¿Confirmar el pago?',
+                html: 'Pago de <strong>Gs. ' + formatearNumero(cantidad) + '</strong> con método simple (Efectivo).',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, pagar',
+                cancelButtonText: 'Cancelar',
+                reverseButtons: true
+            }).then(function(r) {
+                if (r.isConfirmed) {
+                    realizarPagoTotal(clienteSeleccionado, cantidad);
+                }
+            });
         });
 
         // Pago total con múltiples métodos
         $('#pagar-total-multiple').click(function() {
             if (!clienteSeleccionado) {
-                alert('No hay cliente seleccionado');
+                Swal.fire({ icon: 'warning', title: 'Atención', text: 'No hay cliente seleccionado' });
                 return;
             }
 
@@ -1131,17 +1288,17 @@
                 success: function(response) {
                     var resultado = JSON.parse(response);
                     if (resultado.success) {
-                        alert('Pago realizado correctamente');
+                        Swal.fire({ icon: 'success', title: 'Pago realizado correctamente' });
                         // Recargar las deudas del cliente
                         var nombreCliente = $('#cliente-seleccionado-titulo').text().replace('Deudas de: ', '');
                         seleccionarCliente(idCliente, nombreCliente);
                         $('#pago-total').val('');
                     } else {
-                        alert('Error: ' + resultado.message);
+                        Swal.fire({ icon: 'error', title: 'Error', text: resultado.message });
                     }
                 },
                 error: function() {
-                    alert('Error al procesar el pago');
+                    Swal.fire({ icon: 'error', title: 'Error', text: 'Error al procesar el pago' });
                 }
             });
         }
@@ -1206,17 +1363,18 @@
                     
                     <div class="row">
                         <div class="col-md-8">
+                            ${htmlPanelAdelantos('esp')}
                             <div class="panel panel-success">
                                 <div class="panel-heading">
                                     <h5>Métodos de Pago</h5>
                                 </div>
                                 <div class="panel-body">
                                     <div id="metodos-pago-container">
-                                        <!-- Primer método de pago por defecto -->
+                                        <!-- Primer método de pago por defecto (opcional si se usan adelantos) -->
                                         <div class="metodo-pago-item" data-index="0">
                                             <div class="row">
                                                 <div class="col-md-3">
-                                                    <select class="form-control metodo-select" required>
+                                                    <select class="form-control metodo-select">
                                                         ${generarOpcionesMetodos()}
                                                     </select>
                                                 </div>
@@ -1228,7 +1386,7 @@
                                                     </select>
                                                 </div>
                                                 <div class="col-md-4">
-                                                    <input type="number" class="form-control cantidad-input" placeholder="Cantidad" step="0.01" required>
+                                                    <input type="number" class="form-control cantidad-input" placeholder="Cantidad" step="0.01">
                                                 </div>
                                                 <div class="col-md-2">
                                                     <button type="button" class="btn btn-danger btn-sm remove-metodo" disabled>
@@ -1265,6 +1423,10 @@
                                             <td><strong>Saldo pendiente:</strong></td>
                                             <td class="text-right" id="saldo-pendiente">${saldo}</td>
                                         </tr>
+                                        <tr id="fila-adelantos-esp" style="display:none;">
+                                            <td><strong>Adelantos a descontar:</strong></td>
+                                            <td class="text-right text-info" id="adelantos-aplicar-esp">0</td>
+                                        </tr>
                                         <tr>
                                             <td><strong>Total a pagar:</strong></td>
                                             <td class="text-right text-success" id="total-pagar">0</td>
@@ -1275,6 +1437,8 @@
                                         </tr>
                                     </table>
                                     
+                                    <div id="sobrante-adelantos-esp" class="alert alert-danger" style="display:none; margin: 5px 0; padding: 6px; font-size: 12px;"></div>
+
                                     <div id="tipo-cambio-info" style="margin-top: 10px; font-size: 12px;">
                                         <strong>Tipos de cambio:</strong><br>
                                         USD: <span id="tipo-cambio-usd">7500</span><br>
@@ -1340,6 +1504,18 @@
                     }
                 });
 
+                // Adelantos a favor (montos elegidos por adelanto; no generan ingreso)
+                var adelantos = adelantosSeleccionados('esp');
+                $('#adelantos-aplicar-esp').text(formatearNumero(adelantos.total));
+                $('#fila-adelantos-esp').toggle(adelantos.items.length > 0);
+                var errorAdelanto = adelantos.error;
+                if (!errorAdelanto && adelantos.total > saldoPendiente) {
+                    errorAdelanto = 'Lo que se usa de los adelantos supera el saldo pendiente.';
+                }
+                $('#sobrante-adelantos-esp').text(errorAdelanto).toggle(!!errorAdelanto);
+
+                totalPagar += adelantos.total;
+
                 var saldoRestante = saldoPendiente - totalPagar;
 
                 // Actualizar displays
@@ -1356,13 +1532,25 @@
                 }
 
                 // Habilitar/deshabilitar botón de pago
-                $('#btn-realizar-pago').prop('disabled', totalPagar <= 0 || saldoRestante < 0);
+                $('#btn-realizar-pago').prop('disabled', totalPagar <= 0 || saldoRestante < 0 || !!errorAdelanto);
             }
 
             // Función para formatear números
             function formatearNumero(numero) {
                 return new Intl.NumberFormat('es-PY').format(Math.round(numero));
             }
+
+            // Cargar adelantos pendientes del cliente seleccionado
+            cargarAdelantosCliente(clienteSeleccionado, 'esp', calcularTotales, function() {
+                // Lo que falta cubrir con adelantos = saldo - dinero ingresado
+                var dinero = 0;
+                $('.metodo-pago-item').each(function() {
+                    var cant = parseFloat($(this).find('.cantidad-input').val()) || 0;
+                    var mon = $(this).find('.moneda-select').val();
+                    if (cant > 0 && mon) dinero += cant * tiposCambio[mon];
+                });
+                return saldoNumerico - dinero;
+            });
 
             // Agregar nuevo método de pago
             $('#agregar-metodo').click(function() {
@@ -1438,8 +1626,13 @@
             var totalPagar = 0;
             var emitirReciboContable = $('#emitir-recibo-contable-especifico').is(':checked') ? 1 : 0;
             var nroRecibo = ($('#nro-recibo-especifico').val() || '').trim();
+            var adelantos = adelantosSeleccionados('esp');
+            var metodoFaltante = false;
 
             $('.metodo-pago-item').each(function() {
+                if (!$(this).find('.metodo-select').val() && (parseFloat($(this).find('.cantidad-input').val()) || 0) > 0) {
+                    metodoFaltante = true;
+                }
                 var metodo = $(this).find('.metodo-select').val();
                 var moneda = $(this).find('.moneda-select').val();
                 var cantidad = parseFloat($(this).find('.cantidad-input').val()) || 0;
@@ -1458,8 +1651,13 @@
                 }
             });
 
-            if (metodosPago.length === 0) {
-                alert('Debe agregar al menos un método de pago válido');
+            if (metodoFaltante) {
+                Swal.fire({ icon: 'warning', title: 'Atención', text: 'Seleccione el método de pago para cada monto ingresado' });
+                return;
+            }
+
+            if (metodosPago.length === 0 && adelantos.items.length === 0) {
+                Swal.fire({ icon: 'warning', title: 'Atención', text: 'Debe agregar al menos un método de pago válido o seleccionar un adelanto' });
                 return;
             }
 
@@ -1469,6 +1667,7 @@
                 data: {
                     id_deuda: idDeuda,
                     metodos_pago: JSON.stringify(metodosPago),
+                    adelantos: JSON.stringify(adelantos.items),
                     total_pagar: totalPagar,
                     emitir_recibo_contable: emitirReciboContable,
                     nro_recibo: emitirReciboContable === 1 ? nroRecibo : ''
@@ -1476,7 +1675,7 @@
                 success: function(response) {
                     var resultado = JSON.parse(response);
                     if (resultado.success) {
-                        alert('Pago realizado correctamente');
+                        Swal.fire({ icon: 'success', title: 'Pago realizado correctamente' });
                         $('#cobroEspecificoModal').modal('hide');
 
                         if (emitirReciboContable === 0 && resultado.grupo_pago_id) {
@@ -1489,11 +1688,11 @@
                             seleccionarCliente(clienteSeleccionado, nombreCliente);
                         }
                     } else {
-                        alert('Error: ' + resultado.message);
+                        Swal.fire({ icon: 'error', title: 'Error', text: resultado.message });
                     }
                 },
                 error: function() {
-                    alert('Error al procesar el pago');
+                    Swal.fire({ icon: 'error', title: 'Error', text: 'Error al procesar el pago' });
                 }
             });
         }
@@ -1517,17 +1716,18 @@
                     
                     <div class="row">
                         <div class="col-md-8">
+                            ${htmlPanelAdelantos('tot')}
                             <div class="panel panel-success">
                                 <div class="panel-heading">
                                     <h5>Métodos de Pago</h5>
                                 </div>
                                 <div class="panel-body">
                                     <div id="metodos-pago-total-container">
-                                        <!-- Primer método de pago por defecto -->
+                                        <!-- Primer método de pago por defecto (opcional si se usan adelantos) -->
                                         <div class="metodo-pago-total-item" data-index="0">
                                             <div class="row">
                                                 <div class="col-md-3">
-                                                    <select class="form-control metodo-total-select" required>
+                                                    <select class="form-control metodo-total-select">
                                                         ${generarOpcionesMetodos('Efectivo')}
                                                     </select>
                                                 </div>
@@ -1539,7 +1739,7 @@
                                                     </select>
                                                 </div>
                                                 <div class="col-md-4">
-                                                    <input type="number" class="form-control cantidad-total-input" placeholder="Cantidad" step="0.01" required>
+                                                    <input type="number" class="form-control cantidad-total-input" placeholder="Cantidad" step="0.01">
                                                 </div>
                                                 <div class="col-md-2">
                                                     <button type="button" class="btn btn-danger btn-sm remove-metodo-total" disabled>
@@ -1576,6 +1776,10 @@
                                             <td><strong>Total adeudado:</strong></td>
                                             <td class="text-right" id="total-adeudado-modal">${saldoFormateado}</td>
                                         </tr>
+                                        <tr id="fila-adelantos-tot" style="display:none;">
+                                            <td><strong>Adelantos a descontar:</strong></td>
+                                            <td class="text-right text-info" id="adelantos-aplicar-tot">0</td>
+                                        </tr>
                                         <tr>
                                             <td><strong>Total a pagar:</strong></td>
                                             <td class="text-right text-success" id="total-pagar-modal">0</td>
@@ -1586,6 +1790,8 @@
                                         </tr>
                                     </table>
                                     
+                                    <div id="sobrante-adelantos-tot" class="alert alert-danger" style="display:none; margin: 5px 0; padding: 6px; font-size: 12px;"></div>
+
                                     <div id="tipo-cambio-info-modal" style="margin-top: 10px; font-size: 12px;">
                                         <strong>Tipos de cambio:</strong><br>
                                         USD: <span id="tipo-cambio-usd-modal">7500</span><br>
@@ -1653,6 +1859,18 @@
                     }
                 });
 
+                // Adelantos a favor (se aplican primero, desde la deuda más antigua; no generan ingreso)
+                var adelantos = adelantosSeleccionados('tot');
+                $('#adelantos-aplicar-tot').text(formatearNumeroTotal(adelantos.total));
+                $('#fila-adelantos-tot').toggle(adelantos.items.length > 0);
+                var errorAdelanto = adelantos.error;
+                if (!errorAdelanto && adelantos.total > totalAdeudadoNumerico) {
+                    errorAdelanto = 'Lo que se usa de los adelantos supera el total adeudado.';
+                }
+                $('#sobrante-adelantos-tot').text(errorAdelanto).toggle(!!errorAdelanto);
+
+                totalPagar += adelantos.total;
+
                 var saldoRestante = totalAdeudadoNumerico - totalPagar;
 
                 $('#total-pagar-modal').text(formatearNumeroTotal(totalPagar));
@@ -1666,12 +1884,23 @@
                     $('#saldo-restante-modal').removeClass('text-danger text-success').addClass('text-warning');
                 }
 
-                $('#btn-realizar-pago-total').prop('disabled', totalPagar <= 0);
+                $('#btn-realizar-pago-total').prop('disabled', totalPagar <= 0 || !!errorAdelanto);
             }
 
             function formatearNumeroTotal(numero) {
                 return new Intl.NumberFormat('es-PY').format(Math.round(numero));
             }
+
+            // Cargar adelantos pendientes del cliente seleccionado
+            cargarAdelantosCliente(clienteSeleccionado, 'tot', calcularTotalesTotal, function() {
+                var dinero = 0;
+                $('.metodo-pago-total-item').each(function() {
+                    var cant = parseFloat($(this).find('.cantidad-total-input').val()) || 0;
+                    var mon = $(this).find('.moneda-total-select').val();
+                    if (cant > 0 && mon) dinero += cant * tiposCambio[mon];
+                });
+                return totalAdeudado - dinero;
+            });
 
             $('#agregar-metodo-total').click(function() {
                 var nuevoMetodoTotal = `
@@ -1740,8 +1969,13 @@
             var totalPagar = 0;
             var emitirReciboContable = $('#emitir-recibo-contable-total').is(':checked') ? 1 : 0;
             var nroRecibo = ($('#nro-recibo-total').val() || '').trim();
+            var adelantos = adelantosSeleccionados('tot');
+            var metodoFaltante = false;
 
             $('.metodo-pago-total-item').each(function() {
+                if (!$(this).find('.metodo-total-select').val() && (parseFloat($(this).find('.cantidad-total-input').val()) || 0) > 0) {
+                    metodoFaltante = true;
+                }
                 var metodo = $(this).find('.metodo-total-select').val();
                 var moneda = $(this).find('.moneda-total-select').val();
                 var cantidad = parseFloat($(this).find('.cantidad-total-input').val()) || 0;
@@ -1760,8 +1994,13 @@
                 }
             });
 
-            if (metodosPago.length === 0) {
-                alert('Debe agregar al menos un método de pago válido');
+            if (metodoFaltante) {
+                Swal.fire({ icon: 'warning', title: 'Atención', text: 'Seleccione el método de pago para cada monto ingresado' });
+                return;
+            }
+
+            if (metodosPago.length === 0 && adelantos.items.length === 0) {
+                Swal.fire({ icon: 'warning', title: 'Atención', text: 'Debe agregar al menos un método de pago válido o seleccionar un adelanto' });
                 return;
             }
 
@@ -1771,6 +2010,7 @@
                 data: {
                     id_cliente: clienteSeleccionado,
                     metodos_pago: JSON.stringify(metodosPago),
+                    adelantos: JSON.stringify(adelantos.items),
                     total_pagar: totalPagar,
                     emitir_recibo_contable: emitirReciboContable,
                     nro_recibo: emitirReciboContable === 1 ? nroRecibo : ''
@@ -1778,7 +2018,7 @@
                 success: function(response) {
                     var resultado = JSON.parse(response);
                     if (resultado.success) {
-                        alert('Pago realizado correctamente');
+                        Swal.fire({ icon: 'success', title: 'Pago realizado correctamente' });
                         $('#pagoTotalMultipleModal').modal('hide');
 
                         if (emitirReciboContable === 0 && resultado.grupo_pago_id) {
@@ -1791,11 +2031,11 @@
                         }
                         $('#pago-total').val('');
                     } else {
-                        alert('Error: ' + resultado.message);
+                        Swal.fire({ icon: 'error', title: 'Error', text: resultado.message });
                     }
                 },
                 error: function() {
-                    alert('Error al procesar el pago');
+                    Swal.fire({ icon: 'error', title: 'Error', text: 'Error al procesar el pago' });
                 }
             });
         }

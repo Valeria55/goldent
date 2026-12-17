@@ -306,7 +306,7 @@ class deudaController
                     if (!empty($id_a)) {
                         $ade_obj = $this->adelanto->Obtener($id_a);
                         if ($ade_obj) {
-                            $txt = 'Gs. ' . number_format($ade_obj->monto, 0, ',', '.');
+                            $txt = 'Gs. ' . number_format($this->adelanto->MontoEnPresupuesto($ade_obj, $deuda->id_presupuesto ?? 0), 0, ',', '.');
                             if (!empty($ade_obj->fecha)) $txt .= ' (' . date('d/m/Y', strtotime($ade_obj->fecha)) . ')';
                             $partes_ade[] = $txt;
                         }
@@ -317,6 +317,11 @@ class deudaController
                         $adelantoBadge .= '<br><span class="label label-info" style="font-size: 11px; display: inline-block; margin-top: 2px;"><i class="fa fa-hand-holding-usd"></i> Adelanto: ' . $part_a . '</span>';
                     }
                 }
+            }
+
+            // Adelantos usados para cobrar esta deuda
+            foreach ($this->model->listarAdelantosAplicadosDeuda($deuda->id) as $apl) {
+                $adelantoBadge .= '<br><span class="label label-success" style="font-size: 11px; display: inline-block; margin-top: 2px;"><i class="fa fa-hand-holding-usd"></i> Cobrado con adelanto #' . (int)$apl->id_adelanto . ': Gs. ' . number_format($apl->monto_aplicado, 0, ',', '.') . ' (' . date('d/m/Y', strtotime($apl->fecha)) . ')</span>';
             }
 
             $html .= '<tr>';
@@ -440,21 +445,43 @@ class deudaController
         }
     }
 
+    /**
+     * Lee los adelantos a usar enviados desde el formulario de cobro: JSON [{id, monto}].
+     */
+    private function leerAdelantos()
+    {
+        $raw = $_POST['adelantos'] ?? '[]';
+        $lista = is_string($raw) ? json_decode($raw, true) : $raw;
+        return deuda::normalizarAdelantos(is_array($lista) ? $lista : []);
+    }
+
+    /**
+     * Adelantos pendientes (a favor) de un cliente, para el formulario de cobro.
+     */
+    public function adelantosPendientesCliente()
+    {
+        $id_cliente = (int)($_REQUEST['id_cliente'] ?? 0);
+        $adelantos = $id_cliente > 0 ? $this->adelanto->ListarPendientesPorCliente($id_cliente) : [];
+        echo json_encode(['success' => true, 'adelantos' => $adelantos]);
+    }
+
     public function cobroEspecificoMultiple()
     {
         try {
             $id_deuda = $_POST['id_deuda'];
-            $metodos_pago = json_decode($_POST['metodos_pago'], true);
-            $total_pagar = floatval($_POST['total_pagar']);
+            $metodos_pago = json_decode($_POST['metodos_pago'] ?? '[]', true);
+            $metodos_pago = is_array($metodos_pago) ? $metodos_pago : [];
+            $adelantos = $this->leerAdelantos();
+            $total_pagar = floatval($_POST['total_pagar'] ?? 0); // solo métodos de pago (sin adelantos)
 			$emitir_recibo_contable = isset($_POST['emitir_recibo_contable']) ? (int)$_POST['emitir_recibo_contable'] : 1;
 			$nro_recibo = isset($_POST['nro_recibo']) ? trim((string)$_POST['nro_recibo']) : '';
             
-            if (empty($metodos_pago)) {
-                echo json_encode(['success' => false, 'message' => 'Debe proporcionar al menos un método de pago']);
+            if (empty($metodos_pago) && empty($adelantos)) {
+                echo json_encode(['success' => false, 'message' => 'Debe proporcionar al menos un método de pago o un adelanto']);
                 return;
             }
             
-            if ($total_pagar <= 0) {
+            if ($total_pagar <= 0 && empty($adelantos)) {
                 echo json_encode(['success' => false, 'message' => 'El total a pagar debe ser mayor a 0']);
                 return;
             }
@@ -476,7 +503,8 @@ class deudaController
             $tipos_cambio = $this->model->obtenerTiposCambioActuales($_SESSION['user_id']);
             
             // Registrar el pago múltiple
-			$resultado = $this->model->registrarPagoMultiple($id_deuda, $metodos_pago, $tipos_cambio, $emitir_recibo_contable == 1, $nro_recibo);
+			// Los adelantos seleccionados se descuentan primero; el modelo valida que no exceda el saldo
+			$resultado = $this->model->registrarPagoMultiple($id_deuda, $metodos_pago, $tipos_cambio, $emitir_recibo_contable == 1, $nro_recibo, $adelantos);
             
             echo json_encode([
                 'success' => true, 
@@ -495,17 +523,19 @@ class deudaController
     {
         try {
             $id_cliente = $_POST['id_cliente'];
-            $metodos_pago = json_decode($_POST['metodos_pago'], true);
-            $total_pagar = floatval($_POST['total_pagar']);
+            $metodos_pago = json_decode($_POST['metodos_pago'] ?? '[]', true);
+            $metodos_pago = is_array($metodos_pago) ? $metodos_pago : [];
+            $adelantos = $this->leerAdelantos();
+            $total_pagar = floatval($_POST['total_pagar'] ?? 0); // solo métodos de pago (sin adelantos)
 			$emitir_recibo_contable = isset($_POST['emitir_recibo_contable']) ? (int)$_POST['emitir_recibo_contable'] : 1;
 			$nro_recibo = isset($_POST['nro_recibo']) ? trim((string)$_POST['nro_recibo']) : '';
             
-            if (empty($metodos_pago)) {
-                echo json_encode(['success' => false, 'message' => 'Debe proporcionar al menos un método de pago']);
+            if (empty($metodos_pago) && empty($adelantos)) {
+                echo json_encode(['success' => false, 'message' => 'Debe proporcionar al menos un método de pago o un adelanto']);
                 return;
             }
             
-            if ($total_pagar <= 0) {
+            if ($total_pagar <= 0 && empty($adelantos)) {
                 echo json_encode(['success' => false, 'message' => 'El total a pagar debe ser mayor a 0']);
                 return;
             }
@@ -530,24 +560,24 @@ class deudaController
             }
             
             $cantidad_restante = $total_pagar;
+            $adelantos_restantes = $adelantos; // se consumen deuda por deuda (primero los adelantos, luego el dinero)
             $deudas_procesadas = [];
             
             foreach ($deudas as $deuda) {
-                if ($cantidad_restante <= 0) break;
+                if ($cantidad_restante <= 0 && empty($adelantos_restantes)) break;
                 
                 if ($deuda->saldo > 0) {
-                    $pago_deuda = min($cantidad_restante, $deuda->saldo);
-                    
                     // Registrar el pago múltiple para esta deuda específica
-					$this->model->registrarPagoMultipleDeuda($deuda->id, $metodos_pago, $tipos_cambio, $pago_deuda, $total_pagar, $emitir_recibo_contable == 1, $nro_recibo);
+					$aplicado = $this->model->registrarPagoMultipleDeuda($deuda->id, $metodos_pago, $tipos_cambio, max(0, $cantidad_restante), $total_pagar, $emitir_recibo_contable == 1, $nro_recibo, $adelantos_restantes, $grupo_pago_id);
                     
                     $deudas_procesadas[] = [
                         'id' => $deuda->id,
                         'concepto' => $deuda->concepto,
-                        'pago' => $pago_deuda
+                        'pago' => $aplicado['efectivo'] + $aplicado['adelantos'],
+                        'adelantos' => $aplicado['adelantos']
                     ];
                     
-                    $cantidad_restante -= $pago_deuda;
+                    $cantidad_restante -= $aplicado['efectivo'];
                 }
             }
             
@@ -557,7 +587,8 @@ class deudaController
                 'grupo_pago_id' => $grupo_pago_id,
                 'emitir_recibo_contable' => ($emitir_recibo_contable == 1),
                 'deudas_procesadas' => $deudas_procesadas,
-                'cantidad_restante' => $cantidad_restante
+                'cantidad_restante' => $cantidad_restante,
+                'adelanto_sin_usar' => array_sum(array_column($adelantos_restantes, 'monto'))
             ]);
             
         } catch (Exception $e) {

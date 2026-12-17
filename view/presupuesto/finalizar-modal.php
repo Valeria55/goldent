@@ -99,7 +99,7 @@
                     $('#div-adelantos').show();
                     adelantos.forEach(function(a) {
                         var desc = a.descripcion ? ' (' + a.descripcion + ')' : '';
-                        $select.append('<option value="' + a.id + '">Adelanto #' + a.id + ' - Gs. ' + parseFloat(a.monto).toLocaleString('es-PY') + desc + '</option>');
+                        $select.append('<option value="' + a.id + '">Adelanto #' + a.id + ' - Gs. ' + parseFloat(a.saldo).toLocaleString('es-PY') + (parseFloat(a.monto_usado) > 0 ? ' disponible' : '') + desc + '</option>');
                     });
                     $select.selectpicker('refresh');
                 } else {

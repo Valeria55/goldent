@@ -177,7 +177,7 @@ $id_adelanto_actual = $cabecera->id_adelanto;
                             foreach ($adelantos_disponibles as $a) {
                                 $is_selected = in_array($a->id, $selected_ids) ? 'selected' : '';
                                 $desc = $a->descripcion ? ' (' . htmlspecialchars($a->descripcion) . ')' : '';
-                                echo '<option value="' . $a->id . '" ' . $is_selected . '>Adelanto #' . $a->id . ' - Gs. ' . number_format($a->monto, 0, '.', '.') . $desc . '</option>';
+                                echo '<option value="' . $a->id . '" ' . $is_selected . '>Adelanto #' . $a->id . ' - Gs. ' . number_format($is_selected ? $this->adelanto->MontoEnPresupuesto($a, $id_presupuesto) : $a->saldo, 0, '.', '.') . (!$is_selected && $a->monto_usado > 0 ? ' disponible' : '') . $desc . '</option>';
                             }
                         }
                         ?>
@@ -259,7 +259,7 @@ $id_adelanto_actual = $cabecera->id_adelanto;
                 if (adelantos.length > 0) {
                     adelantos.forEach(function(a) {
                         var desc = a.descripcion ? ' (' + a.descripcion + ')' : '';
-                        $select.append('<option value="' + a.id + '">Adelanto #' + a.id + ' - Gs. ' + parseFloat(a.monto).toLocaleString('es-PY') + desc + '</option>');
+                        $select.append('<option value="' + a.id + '">Adelanto #' + a.id + ' - Gs. ' + parseFloat(a.saldo).toLocaleString('es-PY') + (parseFloat(a.monto_usado) > 0 ? ' disponible' : '') + desc + '</option>');
                     });
                 }
                 $select.selectpicker('refresh');

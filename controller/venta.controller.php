@@ -175,10 +175,11 @@ class ventaController
                     if (!empty($id_ade)) {
                         $ade = $this->adelanto->Obtener($id_ade);
                         if ($ade) {
-                            $v->adelanto_monto_total += floatval($ade->monto);
+                            $monto_presu = $this->adelanto->MontoEnPresupuesto($ade, $v->id_presupuesto ?? 0);
+                            $v->adelanto_monto_total += $monto_presu;
                             $v->adelantos_info[] = array(
                                 'id' => $ade->id,
-                                'monto' => floatval($ade->monto),
+                                'monto' => $monto_presu,
                                 'fecha' => !empty($ade->fecha) ? date('d/m/Y', strtotime($ade->fecha)) : '',
                                 'descripcion' => $ade->descripcion ?? ''
                             );
@@ -570,7 +571,7 @@ class ventaController
                         $ids_adelanto_aplicados[] = $id_ade;
                         $ade = $this->adelanto->Obtener($id_ade);
                         if ($ade) {
-                            $adelanto_total += floatval($ade->monto);
+                            $adelanto_total += $this->adelanto->MontoEnPresupuesto($ade, $id_presu); // lo reservado en el presupuesto
                         }
                     }
                 }

@@ -69,6 +69,12 @@ class adelantoController
         $adelanto->id_usuario = $_SESSION['user_id'];
 
         if ($adelanto->id > 0) {
+            // Un adelanto ya usado en deudas no puede modificarse (revierta primero esos cobros)
+            $actual = $this->model->Obtener($adelanto->id);
+            if ($actual && $actual->monto_usado > 0) {
+                header('Location: index.php?c=adelanto&error=' . urlencode('El adelanto ya fue usado en deudas y no puede modificarse'));
+                return;
+            }
             $this->model->Actualizar($adelanto);
             // Actualizar el ingreso vinculado al adelanto
             $this->ingreso->ActualizarPorAdelanto($adelanto);
@@ -107,6 +113,11 @@ class adelantoController
     public function Anular()
     {
         if (!isset($_SESSION)) session_start();
+        $actual = $this->model->Obtener($_REQUEST['id']);
+        if ($actual && $actual->monto_usado > 0) {
+            header('Location: index.php?c=adelanto&error=' . urlencode('El adelanto ya fue usado en deudas. Revierta primero esos cobros'));
+            return;
+        }
         $this->model->Anular($_REQUEST['id'], $_SESSION['user_id']);
         // Anular el ingreso vinculado
         $this->ingreso->AnularPorAdelanto($_REQUEST['id']);

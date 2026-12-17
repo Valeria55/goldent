@@ -46,7 +46,8 @@ foreach ($presu_ids_tmp as $id_presu) {
                 $procesados_ade_tmp[] = $id_ade;
                 $ade = $this->adelanto->Obtener($id_ade);
                 if ($ade) {
-                    $adelanto_monto += floatval($ade->monto);
+                    $ade->monto_presupuesto = $this->adelanto->MontoEnPresupuesto($ade, $id_presu);
+                    $adelanto_monto += $ade->monto_presupuesto; // lo reservado en el presupuesto
                     $adelantos_detalles[] = $ade;
                 }
             }
@@ -94,7 +95,7 @@ if ($saldo < 0.5) {
         <i class="fa fa-info-circle"></i> <strong>Adelanto(s) aplicado(s):</strong> Total GS <?php echo number_format($adelanto_monto, 0, ".", "."); ?> (Deducido del saldo total)
         <ul style="margin-top: 5px; margin-bottom: 0; padding-left: 20px;">
             <?php foreach ($adelantos_detalles as $det_ade) : ?>
-                <li>Adelanto #<?php echo $det_ade->id; ?>: GS <?php echo number_format($det_ade->monto, 0, ".", "."); ?><?php echo !empty($det_ade->fecha) ? ' (' . date('d/m/Y', strtotime($det_ade->fecha)) . ')' : ''; ?><?php echo !empty($det_ade->descripcion) ? ' - ' . htmlspecialchars($det_ade->descripcion) : ''; ?></li>
+                <li>Adelanto #<?php echo $det_ade->id; ?>: GS <?php echo number_format($det_ade->monto_presupuesto, 0, ".", "."); ?><?php echo !empty($det_ade->fecha) ? ' (' . date('d/m/Y', strtotime($det_ade->fecha)) . ')' : ''; ?><?php echo !empty($det_ade->descripcion) ? ' - ' . htmlspecialchars($det_ade->descripcion) : ''; ?></li>
             <?php endforeach; ?>
         </ul>
     </div>

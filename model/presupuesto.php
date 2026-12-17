@@ -514,6 +514,17 @@ class presupuesto
 		}
 	}
 
+	public function ObtenerFila($id)
+	{
+		try {
+			$stm = $this->pdo->prepare("SELECT * FROM presupuestos WHERE id = ? LIMIT 1");
+			$stm->execute(array($id));
+			return $stm->fetch(PDO::FETCH_OBJ);
+		} catch (Exception $e) {
+			return null;
+		}
+	}
+
 	public function ObtenerIdAdelantoPorId($id)
 	{
 		try {

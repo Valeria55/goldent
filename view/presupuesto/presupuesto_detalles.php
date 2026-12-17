@@ -61,8 +61,9 @@ if (!empty($id_ade_str)) {
         if (!empty($id_a)) {
             $ad_obj = $modelAde->Obtener($id_a);
             if ($ad_obj) {
+                $ad_obj->monto_presupuesto = $modelAde->MontoEnPresupuesto($ad_obj, $id_presupuesto);
                 $adelantos_vinculados[] = $ad_obj;
-                $totalAdelantosPresu += floatval($ad_obj->monto);
+                $totalAdelantosPresu += $ad_obj->monto_presupuesto; // lo reservado en este presupuesto
             }
         }
     }
@@ -88,7 +89,7 @@ if (!empty($id_ade_str)) {
                 <td><?php echo !empty($ad_item->fecha) ? date("d/m/Y H:i", strtotime($ad_item->fecha)) : '-'; ?></td>
                 <td><?php echo htmlspecialchars($ad_item->forma_pago ?? '-'); ?></td>
                 <td><?php echo htmlspecialchars($ad_item->descripcion ?? '-'); ?></td>
-                <td style="font-weight: bold; color: #17a2b8;"><?php echo number_format($ad_item->monto, 0, ",", "."); ?></td>
+                <td style="font-weight: bold; color: #17a2b8;"><?php echo number_format($ad_item->monto_presupuesto, 0, ",", "."); ?></td>
             </tr>
         <?php endforeach; ?>
     </tbody>

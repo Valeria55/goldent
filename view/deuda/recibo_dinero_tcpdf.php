@@ -52,7 +52,9 @@ try {
     }
 
     $primer_ingreso = $ingresos[0];
-    $numero_comprobante = isset($primer_ingreso->id_ingreso) ? ('000' . $primer_ingreso->id_ingreso) : 'SIN-NUMERO';
+    $numero_comprobante = !empty($primer_ingreso->id_ingreso)
+        ? ('000' . $primer_ingreso->id_ingreso)
+        : (!empty($primer_ingreso->id_adelanto_aplicado) ? ('ADL-' . $primer_ingreso->id_adelanto_aplicado) : 'SIN-NUMERO'); // cobro solo con adelantos
 
     $primera_deuda = $detalle_deudas[0];
 

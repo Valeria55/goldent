@@ -155,10 +155,11 @@ class presupuestoController
                     if (!empty($id_ade)) {
                         $ade = $this->adelanto->Obtener($id_ade);
                         if ($ade) {
-                            $p->adelanto_monto_total += floatval($ade->monto);
+                            $monto_presu = $this->adelanto->MontoEnPresupuesto($ade, $p->id_presupuesto ?? 0);
+                            $p->adelanto_monto_total += $monto_presu;
                             $p->adelantos_info[] = array(
                                 'id' => $ade->id,
-                                'monto' => floatval($ade->monto),
+                                'monto' => $monto_presu,
                                 'fecha' => !empty($ade->fecha) ? date('d/m/Y', strtotime($ade->fecha)) : '',
                                 'descripcion' => $ade->descripcion ?? ''
                             );
@@ -433,7 +434,8 @@ class presupuestoController
             foreach ($ids_adelantos_array as $adel_id) {
                 $adel_id = trim($adel_id);
                 if (!empty($adel_id)) {
-                    $this->adelanto->CambiarEstado($adel_id, 'UTILIZADO');
+                    // Reserva en este presupuesto lo disponible del adelanto (queda UTILIZADO si se agota)
+                    $this->adelanto->ReservarEnPresupuesto($adel_id, $ven->id_presupuesto + 1);
                 }
             }
         }
@@ -494,16 +496,14 @@ class presupuestoController
     public function Eliminar()
     {
         $id_adelanto_val = $this->model->ObtenerIdAdelantoPorId($_REQUEST['id']);
-        if (!empty($id_adelanto_val)) {
-            $ids = explode(',', $id_adelanto_val);
-            foreach ($ids as $adel_id) {
-                $adel_id = trim($adel_id);
-                if (!empty($adel_id)) {
-                    $this->adelanto->CambiarEstado($adel_id, 'PENDIENTE');
-                }
-            }
-        }
+        $fila = $this->model->ObtenerFila($_REQUEST['id']);
+        $id_presu_fila = $fila ? (int)$fila->id_presupuesto : 0;
         $this->model->Eliminar($_REQUEST['id']);
+        // Si el presupuesto quedó sin productos, se devuelve al adelanto solo lo reservado en él
+        if (!empty($id_adelanto_val) && $id_presu_fila > 0 && !$this->model->ObtenerId_presupuesto($id_presu_fila)) {
+            $ids = array_filter(array_map('intval', explode(',', $id_adelanto_val)));
+            $this->adelanto->LiberarDePresupuesto($id_presu_fila, $ids);
+        }
         header('Location: index.php?c=presupuesto');
     }
 
@@ -511,13 +511,9 @@ class presupuestoController
     {
         $id_adelanto_val = $this->model->ObtenerIdAdelanto($_REQUEST['id']);
         if (!empty($id_adelanto_val)) {
-            $ids = explode(',', $id_adelanto_val);
-            foreach ($ids as $adel_id) {
-                $adel_id = trim($adel_id);
-                if (!empty($adel_id)) {
-                    $this->adelanto->CambiarEstado($adel_id, 'PENDIENTE');
-                }
-            }
+            // Devuelve al adelanto solo lo reservado en este presupuesto
+            $ids = array_filter(array_map('intval', explode(',', $id_adelanto_val)));
+            $this->adelanto->LiberarDePresupuesto($_REQUEST['id'], $ids);
         }
         $this->model->Anular($_REQUEST['id']);
         header('Location: index.php?c=presupuesto');
@@ -618,16 +614,20 @@ class presupuestoController
             $adelanto_previo_str = $this->model->ObtenerIdAdelanto($id_presupuesto);
             $viejos_adelantos = !empty($adelanto_previo_str) ? array_map('trim', explode(',', $adelanto_previo_str)) : array();
 
-            // Liberar adelantos desmarcados
+            // Liberar adelantos desmarcados (vuelve al adelanto solo lo reservado en este presupuesto)
+            $liberar = array();
             foreach ($viejos_adelantos as $v_id) {
                 if (!empty($v_id) && !in_array($v_id, $nuevos_adelantos)) {
-                    $this->adelanto->CambiarEstado($v_id, 'PENDIENTE');
+                    $liberar[] = (int)$v_id;
                 }
             }
-            // Marcar nuevos adelantos seleccionados
+            if (!empty($liberar)) {
+                $this->adelanto->LiberarDePresupuesto($id_presupuesto, $liberar);
+            }
+            // Reservar los adelantos seleccionados (los que ya estaban reservados se mantienen igual)
             foreach ($nuevos_adelantos as $n_id) {
                 if (!empty($n_id)) {
-                    $this->adelanto->CambiarEstado($n_id, 'UTILIZADO');
+                    $this->adelanto->ReservarEnPresupuesto($n_id, $id_presupuesto);
                 }
             }
 

@@ -1,4 +1,6 @@
 <?php
+require_once __DIR__ . '/adelanto.php';
+
 class deuda
 {
 	private $pdo;
@@ -21,6 +23,179 @@ class deuda
 			$this->pdo = Database::StartUp();
 		} catch (Exception $e) {
 			die($e->getMessage());
+		}
+		adelanto::asegurarTablaAplicados($this->pdo);
+	}
+
+	/* =====================================================================
+	 * ADELANTOS APLICADOS A DEUDAS
+	 * Un adelanto ya generó su ingreso al cargarse, por eso al usarlo para
+	 * descontar una deuda NO se registra ningún ingreso: se guarda en
+	 * `adelantos_aplicados` vinculado al grupo de pago (recibo).
+	 * Un adelanto puede usarse en partes; disponible = monto - usos.
+	 * SQL: scripts/migrations/202612170001_adelantos_aplicados.sql
+	 * ===================================================================== */
+
+	/**
+	 * Tabla derivada con todos los movimientos de cobro de deudas:
+	 * ingresos (efectivo, transferencia, etc.) + adelantos aplicados.
+	 * Mantiene los nombres de columnas de `ingresos` para reutilizar las consultas.
+	 */
+	private function sqlMovimientosCobro()
+	{
+		return "(
+			SELECT i.id AS id_ingreso, NULL AS id_adelanto_aplicado, i.pago_deuda, i.id_deuda, i.id_cliente, i.id_usuario,
+				i.monto, i.cambio, i.fecha, i.forma_pago, i.moneda, i.concepto, COALESCE(i.anulado, 0) AS anulado
+			FROM ingresos i
+			WHERE i.pago_deuda IS NOT NULL AND i.pago_deuda != ''
+			UNION ALL
+			SELECT NULL AS id_ingreso, aa.id AS id_adelanto_aplicado, aa.grupo_pago_id, aa.id_deuda, aa.id_cliente, aa.id_usuario,
+				aa.monto_aplicado, 1, aa.fecha, 'Adelanto', 'GS', CONCAT('Adelanto #', aa.id_adelanto), aa.anulado
+			FROM adelantos_aplicados aa
+			WHERE aa.id_deuda IS NOT NULL AND aa.grupo_pago_id IS NOT NULL
+		)";
+	}
+
+	/**
+	 * Normaliza la lista de adelantos a usar: [['id' => int, 'monto' => float], ...] (montos > 0, sin repetidos).
+	 */
+	public static function normalizarAdelantos($adelantos)
+	{
+		$resultado = array();
+		if (!is_array($adelantos)) {
+			return $resultado;
+		}
+		foreach ($adelantos as $item) {
+			$id = (int)(is_array($item) ? ($item['id'] ?? 0) : 0);
+			$monto = round(floatval(is_array($item) ? ($item['monto'] ?? 0) : 0));
+			if ($id <= 0 || $monto <= 0) {
+				continue;
+			}
+			if (isset($resultado[$id])) {
+				$resultado[$id]['monto'] += $monto;
+			} else {
+				$resultado[$id] = array('id' => $id, 'monto' => $monto);
+			}
+		}
+		return array_values($resultado);
+	}
+
+	/**
+	 * Disponible de un adelanto (monto - usos en deudas no anulados).
+	 */
+	private function disponibleAdelanto($adelanto)
+	{
+		$stm = $this->pdo->prepare("SELECT COALESCE(SUM(monto_aplicado), 0) FROM adelantos_aplicados WHERE id_adelanto = ? AND anulado = 0");
+		$stm->execute(array($adelanto->id));
+		return round(floatval($adelanto->monto) - floatval($stm->fetchColumn()));
+	}
+
+	/**
+	 * Aplica adelantos a una deuda. Debe llamarse dentro de una transacción abierta.
+	 * $adelantos (por referencia): [['id','monto' => monto a usar]]; se descuenta lo usado y
+	 * queda lo pendiente de usar (para la siguiente deuda en un pago total).
+	 * No registra ingresos. Devuelve el total aplicado (Gs).
+	 */
+	private function aplicarAdelantosDeuda($deuda, array &$adelantos, $monto_maximo, $grupo_pago_id, $id_usuario, $fecha)
+	{
+		$total_aplicado = 0;
+		$monto_maximo = round(floatval($monto_maximo));
+
+		foreach ($adelantos as $k => $item) {
+			$falta = $monto_maximo - $total_aplicado;
+			if ($falta <= 0) {
+				break;
+			}
+			if ($item['monto'] <= 0) {
+				continue;
+			}
+
+			$stm = $this->pdo->prepare("SELECT * FROM adelantos WHERE id = ? FOR UPDATE");
+			$stm->execute(array($item['id']));
+			$adelanto = $stm->fetch(PDO::FETCH_OBJ);
+
+			if (
+				!$adelanto
+				|| (int)$adelanto->id_cliente !== (int)$deuda->id_cliente
+				|| $adelanto->estado !== 'PENDIENTE'
+				|| (int)$adelanto->anulado !== 0
+				|| $adelanto->activo !== 'SI'
+			) {
+				throw new Exception("El adelanto #" . $item['id'] . " no está disponible para este cliente");
+			}
+
+			$disponible = $this->disponibleAdelanto($adelanto);
+			if ($item['monto'] > $disponible) {
+				throw new Exception("El monto a usar del adelanto #" . $adelanto->id . " (Gs. " . number_format($item['monto'], 0, ',', '.') . ") supera su disponible (Gs. " . number_format($disponible, 0, ',', '.') . ")");
+			}
+
+			$aplicar = min($item['monto'], $falta);
+
+			$stm = $this->pdo->prepare("
+				INSERT INTO adelantos_aplicados (id_adelanto, id_deuda, id_cliente, grupo_pago_id, monto_aplicado, fecha, id_usuario)
+				VALUES (?, ?, ?, ?, ?, ?, ?)
+			");
+			$stm->execute(array($adelanto->id, $deuda->id, $deuda->id_cliente, $grupo_pago_id, $aplicar, $fecha, $id_usuario));
+
+			// Si se agotó, el adelanto queda UTILIZADO; si no, sigue PENDIENTE con su disponible
+			if ($disponible - $aplicar <= 0) {
+				$stm = $this->pdo->prepare("UPDATE adelantos SET estado = 'UTILIZADO' WHERE id = ?");
+				$stm->execute(array($adelanto->id));
+			}
+
+			$adelantos[$k]['monto'] = $item['monto'] - $aplicar;
+			$total_aplicado += $aplicar;
+		}
+
+		// Quitar los adelantos ya consumidos por completo
+		$adelantos = array_values(array_filter($adelantos, function ($a) {
+			return $a['monto'] > 0;
+		}));
+
+		return $total_aplicado;
+	}
+
+	/**
+	 * Revierte los adelantos aplicados de un grupo de pago (dentro de una transacción abierta):
+	 * se anula SOLO lo usado en este cobro y ese monto vuelve al disponible del adelanto.
+	 * Lo que el adelanto tenga reservado en presupuestos/ventas no se toca.
+	 */
+	private function revertirAdelantosAplicados($grupo_pago_id)
+	{
+		$stm = $this->pdo->prepare("SELECT * FROM adelantos_aplicados WHERE grupo_pago_id = ? AND anulado = 0");
+		$stm->execute(array($grupo_pago_id));
+		$aplicados = $stm->fetchAll(PDO::FETCH_OBJ);
+
+		$stm = $this->pdo->prepare("UPDATE adelantos_aplicados SET anulado = 1 WHERE grupo_pago_id = ?");
+		$stm->execute(array($grupo_pago_id));
+
+		// PENDIENTE si vuelve a tener disponible, UTILIZADO si sigue agotado
+		$ids_adelanto = array_unique(array_map(function ($a) {
+			return (int)$a->id_adelanto;
+		}, $aplicados));
+		foreach ($ids_adelanto as $id_adelanto) {
+			$stm = $this->pdo->prepare("
+				UPDATE adelantos a
+				SET a.estado = IF(a.monto - (SELECT COALESCE(SUM(aa.monto_aplicado), 0) FROM adelantos_aplicados aa WHERE aa.id_adelanto = a.id AND aa.anulado = 0) > 0, 'PENDIENTE', 'UTILIZADO')
+				WHERE a.id = ? AND a.anulado = 0 AND a.activo = 'SI'
+			");
+			$stm->execute(array($id_adelanto));
+		}
+
+		return $aplicados;
+	}
+
+	/**
+	 * Adelantos aplicados a una deuda (para mostrar en la tabla de deudas).
+	 */
+	public function listarAdelantosAplicadosDeuda($id_deuda)
+	{
+		try {
+			$stm = $this->pdo->prepare("SELECT * FROM adelantos_aplicados WHERE id_deuda = ? AND grupo_pago_id IS NOT NULL AND anulado = 0 ORDER BY id ASC");
+			$stm->execute(array($id_deuda));
+			return $stm->fetchAll(PDO::FETCH_OBJ);
+		} catch (Exception $e) {
+			return array();
 		}
 	}
 
@@ -530,7 +705,7 @@ class deuda
 					COUNT(DISTINCT i.pago_deuda) as cantidad_recibos,
 					COALESCE(SUM(i.monto * COALESCE(i.cambio, 1)), 0) as total_pagado,
 					MAX(i.fecha) as ultima_fecha
-				FROM ingresos i
+				FROM " . $this->sqlMovimientosCobro() . " i
 				INNER JOIN clientes c ON i.id_cliente = c.id
 				WHERE i.pago_deuda IS NOT NULL AND i.pago_deuda != ''
 				AND COALESCE(i.anulado, 0) = 0
@@ -549,7 +724,8 @@ class deuda
 		try {
 			$sql = "
 				SELECT
-					i.id as id_ingreso,
+					i.id_ingreso,
+					i.id_adelanto_aplicado,
 					i.concepto,
 					i.monto,
 					i.fecha,
@@ -562,7 +738,7 @@ class deuda
 					c.nombre as cliente_nombre,
 					c.ruc as cliente_documento,
 					u.user as usuario_nombre
-				FROM ingresos i
+				FROM " . $this->sqlMovimientosCobro() . " i
 				LEFT JOIN clientes c ON i.id_cliente = c.id
 				LEFT JOIN usuario u ON i.id_usuario = u.id
 				WHERE i.pago_deuda = ?
@@ -573,7 +749,7 @@ class deuda
 				$sql .= " AND COALESCE(i.anulado, 0) = 0";
 			}
 
-			$sql .= " ORDER BY i.id ASC";
+			$sql .= " ORDER BY (i.id_ingreso IS NULL), i.id_ingreso ASC, i.id_adelanto_aplicado ASC";
 
 			$stm = $this->pdo->prepare($sql);
 			$stm->execute($params);
@@ -705,8 +881,10 @@ class deuda
 		}
 	}
 
-	public function registrarPagoMultiple($id_deuda, $metodos_pago, $tipos_cambio, $emitir_recibo_contable = true, $nro_recibo_manual = '')
+	public function registrarPagoMultiple($id_deuda, $metodos_pago, $tipos_cambio, $emitir_recibo_contable = true, $nro_recibo_manual = '', $adelantos = array())
 	{
+		$metodos_pago = is_array($metodos_pago) ? $metodos_pago : array();
+		$adelantos = self::normalizarAdelantos($adelantos);
 		try {
 			$emitir_recibo_contable = (bool)$emitir_recibo_contable;
 			$nro_recibo_manual = trim((string)$nro_recibo_manual);
@@ -739,28 +917,44 @@ class deuda
 				throw new Exception("Deuda no encontrada");
 			}
 
-			// Calcular el total en guaraníes
-			$total_guaranies = 0;
+			// Obtener id_usuario de la sesión
+			if (!isset($_SESSION)) session_start();
+			$id_usuario = $_SESSION['user_id'];
+			$fecha_hoy = date('Y-m-d H:i:s');
+
+			// Calcular el total en guaraníes de los métodos de pago (dinero que entra)
+			$total_metodos = 0;
 			foreach ($metodos_pago as $metodo_pago) {
 				$cantidad_guaranies = $metodo_pago['cantidad'] * $tipos_cambio[$metodo_pago['moneda']];
-				$total_guaranies += $cantidad_guaranies;
+				$total_metodos += $cantidad_guaranies;
 			}
 
-			if ($total_guaranies > $deuda->saldo) {
+			// Primero se descuentan los adelantos a favor del cliente (no generan ingreso nuevo)
+			$total_adelantos = 0;
+			if (!empty($adelantos)) {
+				$total_adelantos = $this->aplicarAdelantosDeuda($deuda, $adelantos, $deuda->saldo, $grupo_pago_id, $id_usuario, $fecha_hoy);
+				if (!empty($adelantos)) {
+					throw new Exception("Lo que se quiere usar de los adelantos supera el saldo de la deuda");
+				}
+			}
+
+			$total_guaranies = $total_metodos + $total_adelantos;
+
+			if ($total_guaranies <= 0) {
+				throw new Exception("El total a pagar debe ser mayor a 0");
+			}
+
+			// Tolerancia de 1 Gs por redondeos de tipo de cambio
+			if ($total_guaranies > $deuda->saldo + 1) {
 				throw new Exception("El total a pagar excede el saldo de la deuda");
 			}
 
 			// Actualizar el saldo de la deuda
-			$nuevo_saldo = $deuda->saldo - $total_guaranies;
+			$nuevo_saldo = max(0, $deuda->saldo - $total_guaranies);
 			$stm = $this->pdo->prepare("UPDATE deudas SET saldo = ? WHERE id = ?");
 			$stm->execute(array($nuevo_saldo, $id_deuda));
 
-			// Obtener id_usuario de la sesión
-			if (!isset($_SESSION)) session_start();
-			$id_usuario = $_SESSION['user_id'];
-
 			// Registrar el detalle del pago en la tabla pagos_detalle (si no es contable, nro_recibo queda vacío)
-			$fecha_hoy = date('Y-m-d H:i:s');
 			$stm = $this->pdo->prepare("
 				INSERT INTO pagos_detalle (grupo_pago_id, id_deuda, id_cliente, monto_aplicado, fecha, id_usuario, nro_recibo) 
 				VALUES (?, ?, ?, ?,?, ?, ?) 
@@ -826,15 +1020,25 @@ class deuda
 		}
 	}
 
-	public function registrarPagoMultipleDeuda($id_deuda, $metodos_pago, $tipos_cambio, $pago_deuda, $total_pago, $emitir_recibo_contable = true, $nro_recibo_manual = '')
+	/**
+	 * Registra el pago de una deuda dentro de un pago total (grupo).
+	 * $pago_deuda: máximo de dinero (métodos de pago) a aplicar en esta deuda.
+	 * $adelantos (por referencia): [['id','monto']] adelantos a favor que se aplican primero; lo no usado queda en la lista.
+	 * Devuelve array('efectivo' => Gs de métodos aplicados, 'adelantos' => Gs de adelantos aplicados).
+	 */
+	public function registrarPagoMultipleDeuda($id_deuda, $metodos_pago, $tipos_cambio, $pago_deuda, $total_pago, $emitir_recibo_contable = true, $nro_recibo_manual = '', &$adelantos = null, $grupo_pago_id = null)
 	{
 		try {
 			$emitir_recibo_contable = (bool)$emitir_recibo_contable;
 			$nro_recibo_manual = trim((string)$nro_recibo_manual);
+			$metodos_pago = is_array($metodos_pago) ? $metodos_pago : array();
+			$adelantos = self::normalizarAdelantos($adelantos);
 			$this->verificarCampoNroRecibo();
 			$this->pdo->beginTransaction();
 
-			$grupo_pago_id = $metodos_pago[0]['grupo_pago_id'];
+			if (empty($grupo_pago_id)) {
+				$grupo_pago_id = $metodos_pago[0]['grupo_pago_id'];
+			}
 			$nro_recibo = '';
 			if ($emitir_recibo_contable) {
 				if ($nro_recibo_manual !== '') {
@@ -861,30 +1065,40 @@ class deuda
 				throw new Exception("Deuda no encontrada");
 			}
 
-			if ($pago_deuda > $deuda->saldo) {
-				throw new Exception("El pago excede el saldo de la deuda");
-			}
-
-			// Actualizar el saldo de la deuda
-			$nuevo_saldo = $deuda->saldo - $pago_deuda;
-			$stm = $this->pdo->prepare("UPDATE deudas SET saldo = ? WHERE id = ?");
-			$stm->execute(array($nuevo_saldo, $id_deuda));
-
 			// Obtener id_usuario de la sesión
 			if (!isset($_SESSION)) session_start();
 			$id_usuario = $_SESSION['user_id'];
 			$fecha_hoy = date('Y-m-d H:i:s');
 
+			// Primero se descuentan los adelantos a favor del cliente (no generan ingreso nuevo)
+			$total_adelantos = 0;
+			if (!empty($adelantos)) {
+				$total_adelantos = $this->aplicarAdelantosDeuda($deuda, $adelantos, $deuda->saldo, $grupo_pago_id, $id_usuario, $fecha_hoy);
+			}
+
+			// Luego el dinero de los métodos de pago, hasta cubrir lo que falta de esta deuda
+			$pago_efectivo = max(0, min(floatval($pago_deuda), $deuda->saldo - $total_adelantos));
+			$pago_total_deuda = $pago_efectivo + $total_adelantos;
+
+			if ($pago_total_deuda > $deuda->saldo + 1) {
+				throw new Exception("El pago excede el saldo de la deuda");
+			}
+
+			// Actualizar el saldo de la deuda
+			$nuevo_saldo = max(0, $deuda->saldo - $pago_total_deuda);
+			$stm = $this->pdo->prepare("UPDATE deudas SET saldo = ? WHERE id = ?");
+			$stm->execute(array($nuevo_saldo, $id_deuda));
+
 			// Registrar el detalle del pago en la tabla pagos_detalle (si no es contable, nro_recibo queda vacío)
 			$stm = $this->pdo->prepare("
-				INSERT INTO pagos_detalle (grupo_pago_id, id_deuda, id_cliente, monto_aplicado, fecha, id_usuario, nro_recibo) 
+				INSERT INTO pagos_detalle (grupo_pago_id, id_deuda, id_cliente, monto_aplicado, fecha, id_usuario, nro_recibo)
 				VALUES (?, ?, ?, ?, ?, ?, ?)
 			");
 			$stm->execute(array(
-				$metodos_pago[0]['grupo_pago_id'],
+				$grupo_pago_id,
 				$id_deuda,
 				$deuda->id_cliente,
-				$pago_deuda,
+				$pago_total_deuda,
 				$fecha_hoy,
 				$id_usuario,
 				$nro_recibo
@@ -934,7 +1148,10 @@ class deuda
 			}
 
 			$this->pdo->commit();
-			return true;
+			return array(
+				'efectivo' => $pago_efectivo,
+				'adelantos' => $total_adelantos
+			);
 
 		} catch (Exception $e) {
 			$this->pdo->rollBack();
@@ -947,24 +1164,37 @@ class deuda
 		try {
 			$this->pdo->beginTransaction();
 
-			// Obtener todos los ingresos del grupo de pago
-			$stm = $this->pdo->prepare("SELECT * FROM ingresos WHERE pago_deuda = ?");
+			// Movimientos activos del grupo: ingresos (dinero) y adelantos aplicados
+			$stm = $this->pdo->prepare("SELECT * FROM ingresos WHERE pago_deuda = ? AND COALESCE(anulado, 0) = 0");
 			$stm->execute(array($grupo_pago_id));
 			$ingresos = $stm->fetchAll(PDO::FETCH_OBJ);
 
-			if (empty($ingresos)) {
-				throw new Exception("No se encontraron pagos para revertir");
+			$stm = $this->pdo->prepare("SELECT COUNT(*) AS total FROM adelantos_aplicados WHERE grupo_pago_id = ? AND anulado = 0");
+			$stm->execute(array($grupo_pago_id));
+			$cant_adelantos = (int)$stm->fetch(PDO::FETCH_OBJ)->total;
+
+			if (empty($ingresos) && $cant_adelantos === 0) {
+				throw new Exception("No se encontraron pagos para revertir (puede que ya esté anulado)");
 			}
 
-			// Agrupar por deuda para revertir los saldos
+			// Montos aplicados por deuda: se toman de pagos_detalle (incluye dinero + adelantos,
+			// y refleja la distribución real cuando un pago total cubrió varias deudas)
 			$deudas_afectadas = array();
-			foreach ($ingresos as $ingreso) {
-				if (!isset($deudas_afectadas[$ingreso->id_deuda])) {
-					$deudas_afectadas[$ingreso->id_deuda] = 0;
+			$stm = $this->pdo->prepare("SELECT id_deuda, SUM(monto_aplicado) AS total FROM pagos_detalle WHERE grupo_pago_id = ? GROUP BY id_deuda");
+			$stm->execute(array($grupo_pago_id));
+			foreach ($stm->fetchAll(PDO::FETCH_OBJ) as $pd) {
+				$deudas_afectadas[$pd->id_deuda] = floatval($pd->total);
+			}
+
+			// Compatibilidad: pagos antiguos sin pagos_detalle se revierten desde los ingresos
+			if (empty($deudas_afectadas)) {
+				foreach ($ingresos as $ingreso) {
+					if (!isset($deudas_afectadas[$ingreso->id_deuda])) {
+						$deudas_afectadas[$ingreso->id_deuda] = 0;
+					}
+					// Calcular monto en guaraníes usando el tipo de cambio
+					$deudas_afectadas[$ingreso->id_deuda] += $ingreso->monto * ($ingreso->cambio ?? 1);
 				}
-				// Calcular monto en guaraníes usando el tipo de cambio
-				$monto_guaranies = $ingreso->monto * ($ingreso->cambio ?? 1);
-				$deudas_afectadas[$ingreso->id_deuda] += $monto_guaranies;
 			}
 
 			// Revertir los saldos de las deudas
@@ -973,18 +1203,22 @@ class deuda
 				$stm->execute(array($monto_total, $id_deuda));
 			}
 
+			// Devolver los adelantos usados a PENDIENTE (y quitar el sobrante generado)
+			$this->revertirAdelantosAplicados($grupo_pago_id);
+
 			// Marcar los ingresos como anulados en lugar de eliminarlos
 			$stm = $this->pdo->prepare("UPDATE ingresos SET anulado = 1 WHERE pago_deuda = ?");
 			$stm->execute(array($grupo_pago_id));
 
 			// Nota: No eliminamos los registros de pagos_detalle para mantener el historial
-			// pero no aparecerán en las consultas porque verificamos que los ingresos no estén anulados
+			// pero no aparecerán en las consultas porque verificamos que los movimientos no estén anulados
 
 			$this->pdo->commit();
 			return array(
 				'success' => true,
 				'deudas_revertidas' => count($deudas_afectadas),
-				'ingresos_anulados' => count($ingresos)
+				'ingresos_anulados' => count($ingresos),
+				'adelantos_revertidos' => $cant_adelantos
 			);
 
 		} catch (Exception $e) {
@@ -1004,8 +1238,12 @@ class deuda
 					MIN(i.fecha) as fecha_pago,
 					GROUP_CONCAT(DISTINCT i.id_deuda) as deudas_afectadas,
 					GROUP_CONCAT(CONCAT(i.forma_pago, ' (', i.moneda, ')') SEPARATOR ' | ') as metodos,
+					-- Métodos con dinero (sin adelantos) y adelantos usados ('id:monto,id:monto')
+					GROUP_CONCAT(DISTINCT CASE WHEN i.id_ingreso IS NOT NULL THEN i.forma_pago END SEPARATOR ', ') as metodos_dinero,
+					COALESCE(SUM(CASE WHEN i.id_adelanto_aplicado IS NOT NULL THEN i.monto ELSE 0 END), 0) as total_adelanto,
+					GROUP_CONCAT(CASE WHEN i.id_adelanto_aplicado IS NOT NULL THEN CONCAT(SUBSTRING_INDEX(i.concepto, '#', -1), ':', ROUND(i.monto)) END ORDER BY i.id_adelanto_aplicado SEPARATOR ',') as adelantos_usados,
 					(SELECT MIN(nro_recibo) FROM pagos_detalle WHERE grupo_pago_id = i.pago_deuda) as nro_recibo
-				FROM ingresos i
+				FROM " . $this->sqlMovimientosCobro() . " i
 				WHERE i.pago_deuda IS NOT NULL AND i.pago_deuda != '' AND COALESCE(i.anulado, 0) = 0
 			";
 			
@@ -1042,8 +1280,12 @@ class deuda
 					MIN(i.fecha) as fecha_pago,
 					GROUP_CONCAT(DISTINCT i.id_deuda) as deudas_afectadas,
 					GROUP_CONCAT(CONCAT(i.forma_pago, ' (', i.moneda, ')') SEPARATOR ' | ') as metodos,
+					-- Métodos con dinero (sin adelantos) y adelantos usados ('id:monto,id:monto')
+					GROUP_CONCAT(DISTINCT CASE WHEN i.id_ingreso IS NOT NULL THEN i.forma_pago END SEPARATOR ', ') as metodos_dinero,
+					COALESCE(SUM(CASE WHEN i.id_adelanto_aplicado IS NOT NULL THEN i.monto ELSE 0 END), 0) as total_adelanto,
+					GROUP_CONCAT(CASE WHEN i.id_adelanto_aplicado IS NOT NULL THEN CONCAT(SUBSTRING_INDEX(i.concepto, '#', -1), ':', ROUND(i.monto)) END ORDER BY i.id_adelanto_aplicado SEPARATOR ',') as adelantos_usados,
 					(SELECT MIN(nro_recibo) FROM pagos_detalle WHERE grupo_pago_id = i.pago_deuda) as nro_recibo
-				FROM ingresos i
+				FROM " . $this->sqlMovimientosCobro() . " i
 				WHERE i.pago_deuda IS NOT NULL 
 				AND i.pago_deuda != ''
 				AND COALESCE(i.anulado, 0) = 0
@@ -1109,7 +1351,7 @@ class deuda
 			if (!$permitir_anulado) {
 				$stm = $this->pdo->prepare("
 					SELECT COUNT(*) as count_activos 
-					FROM ingresos 
+					FROM " . $this->sqlMovimientosCobro() . " m
 					WHERE pago_deuda = ? AND COALESCE(anulado, 0) = 0
 				");
 				$stm->execute(array($grupo_pago_id));
@@ -1151,7 +1393,7 @@ class deuda
 						moneda,
 						SUM(monto) as total_metodo,
 						cambio
-					FROM ingresos 
+					FROM " . $this->sqlMovimientosCobro() . " m
 					WHERE pago_deuda = ?
 					GROUP BY forma_pago, moneda, cambio
 				";
@@ -1162,7 +1404,7 @@ class deuda
 						moneda,
 						SUM(monto) as total_metodo,
 						cambio
-					FROM ingresos 
+					FROM " . $this->sqlMovimientosCobro() . " m
 					WHERE pago_deuda = ? AND COALESCE(anulado, 0) = 0
 					GROUP BY forma_pago, moneda, cambio
 				";
@@ -1213,7 +1455,7 @@ class deuda
 				AND COALESCE(pd.nro_recibo, '') != ''
 				AND pd.grupo_pago_id IN (
 					SELECT DISTINCT pago_deuda 
-					FROM ingresos 
+					FROM " . $this->sqlMovimientosCobro() . " m
 					WHERE pago_deuda IS NOT NULL 
 					AND COALESCE(anulado, 0) = 0
 				)
@@ -1249,7 +1491,7 @@ class deuda
 				AND COALESCE(pd.nro_recibo, '') != ''
 				AND pd.grupo_pago_id IN (
 					SELECT DISTINCT pago_deuda 
-					FROM ingresos 
+					FROM " . $this->sqlMovimientosCobro() . " m
 					WHERE pago_deuda IS NOT NULL 
 					AND COALESCE(anulado, 0) = 1
 				)
