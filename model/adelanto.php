@@ -358,6 +358,22 @@ class adelanto
         }
     }
 
+    /**
+     * Todos los adelantos (no anulados) de un cliente, con usado y disponible.
+     */
+    public function ListarPorCliente($id_cliente)
+    {
+        try {
+            $stm = $this->pdo->prepare("SELECT a.*, " . $this->sqlColumnasSaldo('a') . " FROM adelantos a
+                                        WHERE a.id_cliente = ? AND a.anulado = 0 AND a.activo = 'SI'
+                                        ORDER BY a.fecha ASC, a.id ASC");
+            $stm->execute(array($id_cliente));
+            return $stm->fetchAll(PDO::FETCH_OBJ);
+        } catch (Exception $e) {
+            return array();
+        }
+    }
+
     public function ListarPendientesPorCliente($id_cliente)
     {
         try {

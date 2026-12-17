@@ -150,6 +150,7 @@
         <div class="col-md-8">
             <div class="panel panel-info">
                 <div class="panel-heading">
+                    <button type="button" class="btn btn-default btn-sm pull-right btn-estado-cuenta" data-origen="deudas" style="display:none; margin-top:-4px;"><span class="glyphicon glyphicon-file"></span> Estado de cuenta</button>
                     <h4 id="cliente-seleccionado-titulo">Selecciona un cliente</h4>
                 </div>
                 <div class="panel-body">
@@ -255,6 +256,7 @@
         <div class="col-md-8">
             <div class="panel panel-info">
                 <div class="panel-heading">
+                    <button type="button" class="btn btn-default btn-sm pull-right btn-estado-cuenta" data-origen="pagados" style="display:none; margin-top:-4px;"><span class="glyphicon glyphicon-file"></span> Estado de cuenta</button>
                     <h4 id="cliente-pagados-titulo">Selecciona un cliente</h4>
                 </div>
                 <div class="panel-body">
@@ -353,6 +355,77 @@
 <?php include("view/deuda/cobros-modal.php"); ?>
 <?php include("view/deuda/rango-modal.php"); ?>
 
+<!-- Estilos de los formularios de cobro (Cobrar / Pago total) -->
+<style>
+    #cobroEspecificoModal .modal-content, #pagoTotalMultipleModal .modal-content { border-radius: 6px; border: 0; box-shadow: 0 10px 40px rgba(15, 30, 50, .25); }
+    #cobroEspecificoModal .modal-header, #pagoTotalMultipleModal .modal-header { padding: 16px 22px; border-bottom: 1px solid #eef1f4; }
+    #cobroEspecificoModal .modal-title, #pagoTotalMultipleModal .modal-title { font-size: 17px; font-weight: 600; color: #1f2d3d; }
+    #cobroEspecificoModal .modal-body, #pagoTotalMultipleModal .modal-body { padding: 20px 22px; }
+
+    .cobro-ui { color: #3e4c59; font-size: 13px; }
+    .cobro-ui .cu-hero { display: flex; justify-content: space-between; align-items: center; gap: 16px; background: #f5f7fa; border: 1px solid #e4e8ed; border-radius: 6px; padding: 14px 18px; margin-bottom: 18px; }
+    .cobro-ui .cu-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #7b8794; }
+    .cobro-ui .cu-hero-text { font-size: 14px; color: #1f2d3d; margin-top: 2px; }
+    .cobro-ui .cu-hero-sub { font-size: 12px; color: #7b8794; margin-top: 2px; }
+    .cobro-ui .cu-hero-amount { text-align: right; white-space: nowrap; }
+    .cobro-ui .cu-hero-amount .cu-value { font-size: 24px; font-weight: 700; color: #1f2d3d; line-height: 1.2; }
+
+    .cobro-ui .cu-section { border: 1px solid #e4e8ed; border-radius: 6px; background: #fff; margin-bottom: 16px; }
+    .cobro-ui .cu-section-head { display: flex; justify-content: space-between; align-items: baseline; padding: 10px 14px; border-bottom: 1px solid #eef1f4; }
+    .cobro-ui .cu-section-head .cu-hint { font-size: 11px; color: #9aa5b1; }
+    .cobro-ui .cu-section-body { padding: 6px 14px 12px; }
+    .cobro-ui .cu-cols { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #9aa5b1; padding: 8px 0 2px; }
+
+    .cobro-ui .form-control { height: 34px; border-radius: 4px; border-color: #d3d9e0; box-shadow: none; font-size: 13px; }
+    .cobro-ui .form-control:focus { border-color: #3d5a80; box-shadow: 0 0 0 3px rgba(61, 90, 128, .12); }
+    .cobro-ui .form-control[disabled] { background: #f5f7fa; }
+    .cobro-ui .row-tight { margin-left: -5px; margin-right: -5px; }
+    .cobro-ui .row-tight > [class*="col-"] { padding-left: 5px; padding-right: 5px; }
+
+    .cobro-ui .cu-metodo { padding: 8px 0; border-bottom: 1px dashed #e9edf1; }
+    .cobro-ui .cu-metodo:last-child { border-bottom: 0; }
+    .cobro-ui .cu-obs { margin-top: 6px; height: 30px !important; font-size: 12px !important; }
+    .cobro-ui .cu-remove { background: none; border: 0; color: #9aa5b1; font-size: 22px; line-height: 32px; padding: 0 6px; }
+    .cobro-ui .cu-remove:hover:not([disabled]) { color: #c0392b; }
+    .cobro-ui .cu-remove[disabled] { opacity: .25; cursor: not-allowed; }
+    .cobro-ui .cu-add { width: 100%; margin-top: 10px; padding: 7px; background: #fff; border: 1px dashed #b8c4d2; border-radius: 4px; color: #3d5a80; font-weight: 600; font-size: 12px; }
+    .cobro-ui .cu-add:hover { background: #f5f7fa; border-color: #3d5a80; }
+
+    .cobro-ui .cu-adelanto { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px dashed #e9edf1; }
+    .cobro-ui .cu-adelanto:last-child { border-bottom: 0; }
+    .cobro-ui .cu-adelanto label { flex: 1; display: flex; align-items: flex-start; gap: 10px; margin: 0; font-weight: 400; cursor: pointer; }
+    .cobro-ui .cu-adelanto input[type=checkbox] { margin-top: 3px; }
+    .cobro-ui .cu-ade-title { font-weight: 600; color: #1f2d3d; }
+    .cobro-ui .cu-ade-disp { color: #3d5a80; font-weight: 600; }
+    .cobro-ui .cu-ade-meta { font-size: 11px; color: #9aa5b1; margin-top: 1px; }
+    .cobro-ui .cu-adelanto .adelanto-monto { width: 160px; }
+
+    .cobro-ui .cu-summary { background: #f5f7fa; border: 1px solid #e4e8ed; border-radius: 6px; padding: 14px 16px; }
+    .cobro-ui .cu-summary .cu-label { display: block; margin-bottom: 8px; }
+    .cobro-ui .cu-sum-row { display: flex; justify-content: space-between; padding: 5px 0; color: #52606d; }
+    .cobro-ui .cu-sum-row span:last-child { color: #1f2d3d; font-weight: 600; }
+    .cobro-ui .cu-sum-row.cu-pagar span:last-child { color: #2e7d4f; }
+    .cobro-ui .cu-sum-row.cu-adelantos span:last-child { color: #3d5a80; }
+    .cobro-ui .cu-sum-total { margin-top: 8px; padding-top: 10px; border-top: 1px solid #d3d9e0; align-items: baseline; }
+    .cobro-ui .cu-sum-total span:first-child { font-weight: 600; color: #1f2d3d; }
+    .cobro-ui .cu-sum-total span:last-child { font-size: 20px; font-weight: 700; }
+    .cobro-ui .cu-sum-total .text-success { color: #2e7d4f !important; }
+    .cobro-ui .cu-sum-total .text-warning { color: #b7791f !important; }
+    .cobro-ui .cu-sum-total .text-danger { color: #c0392b !important; }
+    .cobro-ui .cu-note { font-size: 11px; color: #7b8794; margin-top: 12px; line-height: 1.5; }
+    .cobro-ui .cu-error { margin-top: 10px; padding: 7px 10px; font-size: 12px; color: #a63a32; background: #fdf3f2; border: 1px solid #f3cfcb; border-radius: 4px; }
+
+    .cobro-ui .cu-footer { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 4px; padding-top: 16px; border-top: 1px solid #eef1f4; }
+    .cobro-ui .cu-recibo { display: flex; align-items: center; gap: 10px; }
+    .cobro-ui .cu-recibo label { margin: 0; font-weight: 400; color: #52606d; white-space: nowrap; }
+    .cobro-ui .cu-recibo .form-control { width: 190px; height: 30px; }
+    .cobro-ui .cu-actions .btn { background-image: none; text-shadow: none; border-radius: 4px; padding: 7px 16px; font-weight: 600; }
+    .cobro-ui .cu-actions .btn-default { color: #52606d; border-color: #d3d9e0; box-shadow: none; }
+    .cobro-ui .btn-cu-primary { background: #1f3a5f; border-color: #1f3a5f; color: #fff; }
+    .cobro-ui .btn-cu-primary:hover, .cobro-ui .btn-cu-primary:focus { background: #16304f; border-color: #16304f; color: #fff; }
+    .cobro-ui .btn-cu-primary[disabled] { background: #9aa8b8; border-color: #9aa8b8; opacity: 1; }
+</style>
+
 <!-- Modal para cobro específico -->
 <div class="modal fade" id="cobroEspecificoModal" tabindex="-1" role="dialog">
     <div class="modal-dialog modal-lg" role="document">
@@ -361,12 +434,111 @@
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
-                <h4 class="modal-title">Cobro Específico</h4>
+                <h4 class="modal-title">Registrar cobro</h4>
             </div>
             <div class="modal-body">
                 <div id="cobro-especifico-content">
                     <!-- Contenido del formulario de cobro específico -->
                 </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Estado de cuenta del cliente (PDF) -->
+<div class="modal fade" id="estadoCuentaModal" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document" style="width: 680px; max-width: 96%;">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+                <h4 class="modal-title">Estado de cuenta del cliente</h4>
+            </div>
+            <div class="modal-body">
+                <form id="form-estado-cuenta" class="cobro-ui" action="index.php" method="get" target="_blank">
+                    <input type="hidden" name="c" value="deuda">
+                    <input type="hidden" name="a" value="EstadoCuentaPDF">
+                    <input type="hidden" name="id_cliente" id="ec-id-cliente">
+                    <input type="hidden" name="modo" id="ec-modo" value="I">
+
+                    <div class="cu-hero">
+                        <div>
+                            <div class="cu-label">Cliente</div>
+                            <div class="cu-hero-text" id="ec-cliente-nombre">-</div>
+                            <div class="cu-hero-sub">Extracto en PDF con encabezado de la empresa, listo para enviar.</div>
+                        </div>
+                    </div>
+
+                    <div class="cu-section">
+                        <div class="cu-section-head">
+                            <span class="cu-label">Período</span>
+                            <span class="cu-hint">El saldo anterior se calcula al inicio del período</span>
+                        </div>
+                        <div class="cu-section-body">
+                            <div class="btn-group btn-group-sm" style="margin: 6px 0 10px;">
+                                <button type="button" class="btn btn-default ec-rango" data-rango="mes">Este mes</button>
+                                <button type="button" class="btn btn-default ec-rango" data-rango="mes_ant">Mes anterior</button>
+                                <button type="button" class="btn btn-default ec-rango" data-rango="3m">Últimos 3 meses</button>
+                                <button type="button" class="btn btn-default ec-rango" data-rango="anio">Este año</button>
+                                <button type="button" class="btn btn-default ec-rango" data-rango="todo">Todo</button>
+                            </div>
+                            <div class="row">
+                                <div class="col-sm-6">
+                                    <label class="cu-label" for="ec-desde">Desde</label>
+                                    <input type="date" class="form-control input-sm" name="desde" id="ec-desde">
+                                </div>
+                                <div class="col-sm-6">
+                                    <label class="cu-label" for="ec-hasta">Hasta</label>
+                                    <input type="date" class="form-control input-sm" name="hasta" id="ec-hasta">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="cu-section">
+                        <div class="cu-section-head">
+                            <span class="cu-label">Contenido del extracto</span>
+                            <span class="cu-hint">
+                                <a href="#" id="ec-marcar-todo">Todo junto</a> ·
+                                <a href="#" id="ec-desmarcar-todo">Ninguno</a>
+                            </span>
+                        </div>
+                        <div class="cu-section-body">
+                            <div class="row" style="margin-top: 6px;">
+                                <div class="col-sm-6">
+                                    <div class="checkbox"><label><input type="checkbox" name="secciones[]" value="resumen" checked> <strong>Resumen de cuenta</strong><br><small class="text-muted">Saldo anterior, cargos, pagos y saldo final</small></label></div>
+                                    <div class="checkbox"><label><input type="checkbox" name="secciones[]" value="movimientos" checked> <strong>Movimientos del período</strong><br><small class="text-muted">Facturas y pagos con saldo acumulado</small></label></div>
+                                    <div class="checkbox"><label><input type="checkbox" name="secciones[]" value="pendientes" checked> <strong>Facturas pendientes</strong><br><small class="text-muted">Saldo por factura y días de vencimiento</small></label></div>
+                                    <div class="checkbox"><label><input type="checkbox" name="secciones[]" value="antiguedad" checked> <strong>Antigüedad de saldos</strong><br><small class="text-muted">Por vencer, 1-30, 31-60, 61-90, +90 días</small></label></div>
+                                </div>
+                                <div class="col-sm-6">
+                                    <div class="checkbox"><label><input type="checkbox" name="secciones[]" value="pagos" checked> <strong>Pagos recibidos</strong><br><small class="text-muted">Recibos del período, métodos y facturas</small></label></div>
+                                    <div class="checkbox"><label><input type="checkbox" name="secciones[]" value="adelantos" checked> <strong>Adelantos</strong><br><small class="text-muted">Monto, usado y disponible a favor</small></label></div>
+                                    <div class="checkbox"><label><input type="checkbox" name="secciones[]" value="detalle"> <strong>Detalle de productos</strong><br><small class="text-muted">Ítems de las facturas pendientes</small></label></div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="cu-section">
+                        <div class="cu-section-head">
+                            <span class="cu-label">Observaciones para el cliente</span>
+                            <span class="cu-hint">Opcional</span>
+                        </div>
+                        <div class="cu-section-body">
+                            <textarea class="form-control input-sm" name="nota" id="ec-nota" rows="2" maxlength="600" style="margin-top: 6px;" placeholder="Ej.: Favor regularizar las facturas vencidas antes del 30/12."></textarea>
+                        </div>
+                    </div>
+
+                    <div class="cu-footer">
+                        <button type="button" class="btn btn-default" data-dismiss="modal">Cerrar</button>
+                        <div>
+                            <button type="button" class="btn btn-default" id="ec-descargar"><span class="glyphicon glyphicon-download-alt"></span> Descargar PDF</button>
+                            <button type="button" class="btn btn-cu-primary" id="ec-ver"><span class="glyphicon glyphicon-eye-open"></span> Ver PDF</button>
+                        </div>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
@@ -380,7 +552,7 @@
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
-                <h4 class="modal-title">Pago Total con Múltiples Métodos</h4>
+                <h4 class="modal-title">Registrar pago total</h4>
             </div>
             <div class="modal-body">
                 <div id="pago-total-multiple-content">
@@ -608,15 +780,53 @@
         // ================================
         function htmlPanelAdelantos(sufijo) {
             return `
-                <div class="panel panel-warning" id="panel-adelantos-${sufijo}" style="display:none;">
-                    <div class="panel-heading">
-                        <h5 style="margin:0;"><i class="fa fa-hand-holding-usd"></i> Adelantos a favor del cliente
-                            <small>(marque y elija cuánto usar; puede usar solo una parte)</small>
-                        </h5>
+                <div class="cu-section" id="panel-adelantos-${sufijo}" style="display:none;">
+                    <div class="cu-section-head">
+                        <span class="cu-label">Adelantos a favor del cliente</span>
+                        <span class="cu-hint">Puede usar el total o solo una parte</span>
                     </div>
-                    <div class="panel-body" style="max-height: 200px; overflow-y: auto; padding-top: 5px; padding-bottom: 5px;">
+                    <div class="cu-section-body" style="max-height: 210px; overflow-y: auto;">
                         <div id="lista-adelantos-${sufijo}"></div>
                     </div>
+                </div>`;
+        }
+
+        // Fila de método de pago. t = '' (cobro de una deuda) o '-total' (pago total): define las clases que usa el JS.
+        function htmlFilaMetodo(t, indice, seleccionado, removible) {
+            return `
+                <div class="cu-metodo metodo-pago${t}-item" data-index="${indice}">
+                    <div class="row row-tight">
+                        <div class="col-sm-4">
+                            <select class="form-control metodo${t}-select">
+                                ${generarOpcionesMetodos(seleccionado || '')}
+                            </select>
+                        </div>
+                        <div class="col-sm-3">
+                            <select class="form-control moneda${t}-select">
+                                <option value="GS" selected>Guaraníes</option>
+                                <option value="USD">Dólares</option>
+                                <option value="RS">Reales</option>
+                            </select>
+                        </div>
+                        <div class="col-sm-4">
+                            <input type="number" class="form-control text-right cantidad${t}-input" placeholder="0" step="0.01" min="0">
+                        </div>
+                        <div class="col-sm-1 text-center">
+                            <button type="button" class="cu-remove remove-metodo${t}" title="Quitar" ${removible ? '' : 'disabled'}>&times;</button>
+                        </div>
+                    </div>
+                    <input type="text" class="form-control cu-obs observacion${t}-input" placeholder="Observación (opcional)">
+                </div>`;
+        }
+
+        // Encabezado de columnas de los métodos de pago
+        function htmlColumnasMetodo() {
+            return `
+                <div class="row row-tight cu-cols">
+                    <div class="col-sm-4">Método</div>
+                    <div class="col-sm-3">Moneda</div>
+                    <div class="col-sm-4 text-right">Monto</div>
+                    <div class="col-sm-1"></div>
                 </div>`;
         }
 
@@ -649,26 +859,27 @@
                         if (disponible <= 0) return;
 
                         var $chk = $('<input type="checkbox" class="adelanto-chk">').val(a.id);
-                        var $input = $('<input type="number" class="form-control input-sm adelanto-monto" min="1" step="1" placeholder="Monto a usar" disabled>')
+                        var $input = $('<input type="number" class="form-control text-right adelanto-monto" min="1" step="1" placeholder="Monto a usar" disabled>')
                             .attr('max', disponible)
                             .attr('data-disponible', disponible);
 
                         var detalle = (a.fecha ? new Date(a.fecha.replace(' ', 'T')).toLocaleDateString('es-ES') : '') +
                             (a.forma_pago ? ' · ' + a.forma_pago : '') +
                             (a.descripcion ? ' · ' + a.descripcion : '');
-                        var textoDisp = 'Disponible: Gs. ' + formatearNumero(disponible) +
-                            (disponible < monto ? ' (de Gs. ' + formatearNumero(monto) + ')' : '');
 
-                        var $fila = $('<div class="row adelanto-item" style="margin-bottom: 6px;">')
-                            .append($('<div class="col-xs-8">').append(
-                                $('<div class="checkbox" style="margin: 4px 0;">').append(
-                                    $('<label>').append($chk).append(' ')
-                                        .append($('<strong>').text('Adelanto #' + a.id + ' — ' + textoDisp))
-                                        .append($('<br>'))
-                                        .append($('<small class="text-muted">').text(detalle))
+                        var $fila = $('<div class="cu-adelanto adelanto-item">')
+                            .append(
+                                $('<label>').append($chk).append(
+                                    $('<div>')
+                                        .append($('<div>')
+                                            .append($('<span class="cu-ade-title">').text('Adelanto #' + a.id))
+                                            .append(' · ')
+                                            .append($('<span class="cu-ade-disp">').text('Disponible Gs. ' + formatearNumero(disponible)))
+                                            .append(disponible < monto ? $('<span class="cu-ade-meta">').text(' de Gs. ' + formatearNumero(monto)) : ''))
+                                        .append($('<div class="cu-ade-meta">').text(detalle))
                                 )
-                            ))
-                            .append($('<div class="col-xs-4">').append($input));
+                            )
+                            .append($input);
                         $lista.append($fila);
 
                         $chk.on('change', function() {
@@ -806,11 +1017,91 @@
             });
         }
 
+        // ===== Estado de cuenta (extracto PDF) =====
+        function ecFormato(d) {
+            var m = ('0' + (d.getMonth() + 1)).slice(-2), dd = ('0' + d.getDate()).slice(-2);
+            return d.getFullYear() + '-' + m + '-' + dd;
+        }
+
+        function ecAplicarRango(rango) {
+            var hoy = new Date(), desde = '', hasta = ecFormato(hoy);
+            if (rango === 'mes') {
+                desde = ecFormato(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+            } else if (rango === 'mes_ant') {
+                desde = ecFormato(new Date(hoy.getFullYear(), hoy.getMonth() - 1, 1));
+                hasta = ecFormato(new Date(hoy.getFullYear(), hoy.getMonth(), 0));
+            } else if (rango === '3m') {
+                desde = ecFormato(new Date(hoy.getFullYear(), hoy.getMonth() - 2, 1));
+            } else if (rango === 'anio') {
+                desde = ecFormato(new Date(hoy.getFullYear(), 0, 1));
+            } else {
+                hasta = '';
+            }
+            $('#ec-desde').val(desde);
+            $('#ec-hasta').val(hasta);
+            $('.ec-rango').removeClass('active');
+            $('.ec-rango[data-rango="' + rango + '"]').addClass('active');
+        }
+
+        $(document).on('click', '.btn-estado-cuenta', function() {
+            var pagados = $(this).data('origen') === 'pagados';
+            var id = pagados ? clienteSeleccionadoPagados : clienteSeleccionado;
+            var nombre = pagados ? clienteSeleccionadoPagadosNombre : clienteSeleccionadoNombre;
+            if (!id) {
+                Swal.fire({ icon: 'warning', title: 'Seleccione un cliente', text: 'Elija un cliente para generar su estado de cuenta.' });
+                return;
+            }
+            $('#ec-id-cliente').val(id);
+            $('#ec-cliente-nombre').text((nombre || 'Cliente') + ' (' + id + ')');
+            if (!$('#ec-desde').val() && !$('#ec-hasta').val()) {
+                ecAplicarRango('todo');
+            }
+            $('#estadoCuentaModal').modal('show');
+        });
+
+        $(document).on('click', '.ec-rango', function() {
+            ecAplicarRango($(this).data('rango'));
+        });
+
+        $(document).on('change', '#ec-desde, #ec-hasta', function() {
+            $('.ec-rango').removeClass('active');
+        });
+
+        $('#ec-marcar-todo').on('click', function(e) {
+            e.preventDefault();
+            $('#form-estado-cuenta input[name="secciones[]"]').prop('checked', true);
+        });
+
+        $('#ec-desmarcar-todo').on('click', function(e) {
+            e.preventDefault();
+            $('#form-estado-cuenta input[name="secciones[]"]').prop('checked', false);
+        });
+
+        function ecGenerar(modo) {
+            if (!$('#form-estado-cuenta input[name="secciones[]"]:checked').length) {
+                Swal.fire({ icon: 'warning', title: 'Sin contenido', text: 'Marque al menos una sección para incluir en el estado de cuenta.' });
+                return;
+            }
+            var desde = $('#ec-desde').val(), hasta = $('#ec-hasta').val();
+            if (desde && hasta && desde > hasta) {
+                Swal.fire({ icon: 'warning', title: 'Período inválido', text: 'La fecha "Desde" no puede ser mayor que la fecha "Hasta".' });
+                return;
+            }
+            $('#ec-modo').val(modo);
+            var form = document.getElementById('form-estado-cuenta');
+            form.target = modo === 'I' ? '_blank' : '_self';
+            form.submit();
+        }
+
+        $('#ec-ver').on('click', function() { ecGenerar('I'); });
+        $('#ec-descargar').on('click', function() { ecGenerar('D'); });
+
         // Función para seleccionar un cliente y cargar sus deudas
         function seleccionarCliente(idCliente, nombreCliente) {
             clienteSeleccionado = idCliente;
             clienteSeleccionadoNombre = nombreCliente;
             $('#cliente-seleccionado-titulo').text('Deudas de: ' + nombreCliente +' ('+ idCliente+')');
+            $('.btn-estado-cuenta[data-origen="deudas"]').show();
             $('#mensaje-seleccionar').hide();
             $('#detalle-cliente').show();
 
@@ -885,6 +1176,7 @@
             clienteSeleccionadoPagados = idCliente;
             clienteSeleccionadoPagadosNombre = nombreCliente;
             $('#cliente-pagados-titulo').text('Pagos de: ' + nombreCliente + ' (' + idCliente + ')');
+            $('.btn-estado-cuenta[data-origen="pagados"]').show();
             $('#mensaje-seleccionar-pagados').hide();
             $('#detalle-pagados').show();
 
@@ -1341,126 +1633,69 @@
             var saldo = $(this).data('saldo');
             var saldoNumerico = parseFloat(saldo.replace(/\./g, ''));
 
-            $('#cobroEspecificoModal .modal-title').text('Cobrar: ' + concepto);
+            $('#cobroEspecificoModal .modal-title').text('Registrar cobro');
 
             var formulario = `
-                <form id="form-cobro-especifico">
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="form-group">
-                                <label>Concepto:</label>
-                                <input type="text" class="form-control" value="${concepto}" readonly>
-                            </div>
+                <form id="form-cobro-especifico" class="cobro-ui">
+                    <input type="hidden" id="saldo-numerico" value="${saldoNumerico}">
+
+                    <div class="cu-hero">
+                        <div>
+                            <div class="cu-label">Concepto</div>
+                            <div class="cu-hero-text">${$('<div>').text(concepto).html()}</div>
                         </div>
-                        <div class="col-md-6">
-                            <div class="form-group">
-                                <label>Saldo pendiente:</label>
-                                <input type="text" class="form-control" value="${saldo}" readonly>
-                                <input type="hidden" id="saldo-numerico" value="${saldoNumerico}">
-                            </div>
+                        <div class="cu-hero-amount">
+                            <div class="cu-label">Saldo pendiente</div>
+                            <div class="cu-value">Gs. ${saldo}</div>
                         </div>
                     </div>
-                    
+
                     <div class="row">
                         <div class="col-md-8">
                             ${htmlPanelAdelantos('esp')}
-                            <div class="panel panel-success">
-                                <div class="panel-heading">
-                                    <h5>Métodos de Pago</h5>
+
+                            <div class="cu-section">
+                                <div class="cu-section-head">
+                                    <span class="cu-label">Métodos de pago</span>
+                                    <span class="cu-hint">Opcional si se cubre con adelantos</span>
                                 </div>
-                                <div class="panel-body">
+                                <div class="cu-section-body">
+                                    ${htmlColumnasMetodo()}
                                     <div id="metodos-pago-container">
-                                        <!-- Primer método de pago por defecto (opcional si se usan adelantos) -->
-                                        <div class="metodo-pago-item" data-index="0">
-                                            <div class="row">
-                                                <div class="col-md-3">
-                                                    <select class="form-control metodo-select">
-                                                        ${generarOpcionesMetodos()}
-                                                    </select>
-                                                </div>
-                                                <div class="col-md-3">
-                                                    <select class="form-control moneda-select" required>
-                                                        <option value="GS">Guaraníes</option>
-                                                        <option value="USD">Dólares</option>
-                                                        <option value="RS">Reales</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <input type="number" class="form-control cantidad-input" placeholder="Cantidad" step="0.01">
-                                                </div>
-                                                <div class="col-md-2">
-                                                    <button type="button" class="btn btn-danger btn-sm remove-metodo" disabled>
-                                                        <i class="fa fa-trash"></i>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            <div class="row" style="margin-top: 5px;">
-                                                <div class="col-md-12">
-                                                    <input type="text" class="form-control observacion-input" placeholder="Observaciones (opcional)">
-                                                </div>
-                                            </div>
-                                            <hr style="margin: 10px 0;">
-                                        </div>
+                                        ${htmlFilaMetodo('', 0, '', false)}
                                     </div>
-                                    
-                                    <div class="text-center">
-                                        <button type="button" class="btn btn-info btn-sm" id="agregar-metodo">
-                                            <i class="fa fa-plus"></i> Agregar método de pago
-                                        </button>
-                                    </div>
+                                    <button type="button" class="cu-add" id="agregar-metodo">+ Agregar otro método de pago</button>
                                 </div>
                             </div>
                         </div>
-                        
-                        <div class="col-md-4">
-                            <div class="panel panel-info">
-                                <div class="panel-heading">
-                                    <h5>Resumen</h5>
-                                </div>
-                                <div class="panel-body">
-                                    <table class="table table-condensed">
-                                        <tr>
-                                            <td><strong>Saldo pendiente:</strong></td>
-                                            <td class="text-right" id="saldo-pendiente">${saldo}</td>
-                                        </tr>
-                                        <tr id="fila-adelantos-esp" style="display:none;">
-                                            <td><strong>Adelantos a descontar:</strong></td>
-                                            <td class="text-right text-info" id="adelantos-aplicar-esp">0</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Total a pagar:</strong></td>
-                                            <td class="text-right text-success" id="total-pagar">0</td>
-                                        </tr>
-                                        <tr style="border-top: 2px solid #ccc;">
-                                            <td><strong>Saldo restante:</strong></td>
-                                            <td class="text-right" id="saldo-restante">${saldo}</td>
-                                        </tr>
-                                    </table>
-                                    
-                                    <div id="sobrante-adelantos-esp" class="alert alert-danger" style="display:none; margin: 5px 0; padding: 6px; font-size: 12px;"></div>
 
-                                    <div id="tipo-cambio-info" style="margin-top: 10px; font-size: 12px;">
-                                        <strong>Tipos de cambio:</strong><br>
-                                        USD: <span id="tipo-cambio-usd">7500</span><br>
-                                        RS: <span id="tipo-cambio-rs">1400</span>
-                                    </div>
+                        <div class="col-md-4">
+                            <div class="cu-summary">
+                                <span class="cu-label">Resumen</span>
+                                <div class="cu-sum-row"><span>Saldo pendiente</span><span id="saldo-pendiente">${saldo}</span></div>
+                                <div class="cu-sum-row cu-adelantos" id="fila-adelantos-esp" style="display:none;"><span>Desde adelantos</span><span id="adelantos-aplicar-esp">0</span></div>
+                                <div class="cu-sum-row cu-pagar"><span>Total a aplicar</span><span id="total-pagar">0</span></div>
+                                <div class="cu-sum-row cu-sum-total"><span>Saldo restante</span><span id="saldo-restante">${saldo}</span></div>
+
+                                <div id="sobrante-adelantos-esp" class="cu-error" style="display:none;"></div>
+
+                                <div class="cu-note" id="tipo-cambio-info">
+                                    Tipo de cambio: USD <span id="tipo-cambio-usd">7500</span> · R$ <span id="tipo-cambio-rs">1400</span><br>
+                                    Los adelantos se descuentan del saldo sin generar un ingreso nuevo.
                                 </div>
                             </div>
                         </div>
                     </div>
-                    
-                    <div class="text-right">
-                        <div class="checkbox" style="float:left; margin-top: 8px;">
-                            <label>
-                                <input type="checkbox" id="emitir-recibo-contable-especifico" checked>
-                                Emitir recibo contable
-                            </label>
+
+                    <div class="cu-footer">
+                        <div class="cu-recibo">
+                            <label><input type="checkbox" id="emitir-recibo-contable-especifico" checked> Emitir recibo contable</label>
+                            <input type="text" class="form-control" id="nro-recibo-especifico" placeholder="Nro. de recibo">
                         </div>
-                        <div style="float:left; margin-left: 15px; width: 240px;">
-                            <input type="text" class="form-control input-sm" id="nro-recibo-especifico" placeholder="Nro. Recibo (editable)">
+                        <div class="cu-actions">
+                            <button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-cu-primary" id="btn-realizar-pago" disabled>Registrar cobro</button>
                         </div>
-                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-success" id="btn-realizar-pago" disabled>Realizar Pago</button>
                     </div>
                 </form>
             `;
@@ -1554,38 +1789,7 @@
 
             // Agregar nuevo método de pago
             $('#agregar-metodo').click(function() {
-                var nuevoMetodo = `
-                    <div class="metodo-pago-item" data-index="${contadorMetodos}">
-                        <div class="row">
-                            <div class="col-md-3">
-                                <select class="form-control metodo-select" required>
-                                    ${generarOpcionesMetodos()}
-                                </select>
-                            </div>
-                            <div class="col-md-3">
-                                <select class="form-control moneda-select" required>
-                                    <option value="GS">Guaraníes</option>
-                                    <option value="USD">Dólares</option>
-                                    <option value="RS">Reales</option>
-                                </select>
-                            </div>
-                            <div class="col-md-4">
-                                <input type="number" class="form-control cantidad-input" placeholder="Cantidad" step="0.01" required>
-                            </div>
-                            <div class="col-md-2">
-                                <button type="button" class="btn btn-danger btn-sm remove-metodo">
-                                    <i class="fa fa-trash"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="row" style="margin-top: 5px;">
-                            <div class="col-md-12">
-                                <input type="text" class="form-control observacion-input" placeholder="Observaciones (opcional)">
-                            </div>
-                        </div>
-                        <hr style="margin: 10px 0;">
-                    </div>
-                `;
+                var nuevoMetodo = htmlFilaMetodo('', contadorMetodos, '', true);
 
                 $('#metodos-pago-container').append(nuevoMetodo);
                 contadorMetodos++;
@@ -1701,123 +1905,68 @@
         function abrirModalPagoTotalMultiple(totalAdeudado) {
             var saldoFormateado = new Intl.NumberFormat('es-PY').format(totalAdeudado);
 
-            $('#pagoTotalMultipleModal .modal-title').text('Pago Total: ' + saldoFormateado + ' Gs');
+            $('#pagoTotalMultipleModal .modal-title').text('Registrar pago total');
 
             var formulario = `
-                <form id="form-pago-total-multiple">
-                    <div class="row">
-                        <div class="col-md-12">
-                            <div class="alert alert-info">
-                                <strong>Total adeudado:</strong> ${saldoFormateado} Gs<br>
-                                <small>Este pago se distribuirá automáticamente desde la deuda más antigua a la más reciente.</small>
-                            </div>
+                <form id="form-pago-total-multiple" class="cobro-ui">
+                    <div class="cu-hero">
+                        <div>
+                            <div class="cu-label">Pago total del cliente</div>
+                            <div class="cu-hero-text">${$('<div>').text(clienteSeleccionadoNombre || '').html()}</div>
+                            <div class="cu-hero-sub">Se aplica desde la deuda más antigua a la más reciente.</div>
+                        </div>
+                        <div class="cu-hero-amount">
+                            <div class="cu-label">Total adeudado</div>
+                            <div class="cu-value">Gs. ${saldoFormateado}</div>
                         </div>
                     </div>
-                    
+
                     <div class="row">
                         <div class="col-md-8">
                             ${htmlPanelAdelantos('tot')}
-                            <div class="panel panel-success">
-                                <div class="panel-heading">
-                                    <h5>Métodos de Pago</h5>
+
+                            <div class="cu-section">
+                                <div class="cu-section-head">
+                                    <span class="cu-label">Métodos de pago</span>
+                                    <span class="cu-hint">Opcional si se cubre con adelantos</span>
                                 </div>
-                                <div class="panel-body">
+                                <div class="cu-section-body">
+                                    ${htmlColumnasMetodo()}
                                     <div id="metodos-pago-total-container">
-                                        <!-- Primer método de pago por defecto (opcional si se usan adelantos) -->
-                                        <div class="metodo-pago-total-item" data-index="0">
-                                            <div class="row">
-                                                <div class="col-md-3">
-                                                    <select class="form-control metodo-total-select">
-                                                        ${generarOpcionesMetodos('Efectivo')}
-                                                    </select>
-                                                </div>
-                                                <div class="col-md-3">
-                                                    <select class="form-control moneda-total-select" required>
-                                                        <option value="GS" selected>Guaraníes</option>
-                                                        <option value="USD">Dólares</option>
-                                                        <option value="RS">Reales</option>
-                                                    </select>
-                                                </div>
-                                                <div class="col-md-4">
-                                                    <input type="number" class="form-control cantidad-total-input" placeholder="Cantidad" step="0.01">
-                                                </div>
-                                                <div class="col-md-2">
-                                                    <button type="button" class="btn btn-danger btn-sm remove-metodo-total" disabled>
-                                                        <i class="fa fa-trash"></i>
-                                                    </button>
-                                                </div>
-                                            </div>
-                                            <div class="row" style="margin-top: 5px;">
-                                                <div class="col-md-12">
-                                                    <input type="text" class="form-control observacion-total-input" placeholder="Observaciones (opcional)">
-                                                </div>
-                                            </div>
-                                            <hr style="margin: 10px 0;">
-                                        </div>
+                                        ${htmlFilaMetodo('-total', 0, 'Efectivo', false)}
                                     </div>
-                                    
-                                    <div class="text-center">
-                                        <button type="button" class="btn btn-info btn-sm" id="agregar-metodo-total">
-                                            <i class="fa fa-plus"></i> Agregar método de pago
-                                        </button>
-                                    </div>
+                                    <button type="button" class="cu-add" id="agregar-metodo-total">+ Agregar otro método de pago</button>
                                 </div>
                             </div>
                         </div>
-                        
-                        <div class="col-md-4">
-                            <div class="panel panel-info">
-                                <div class="panel-heading">
-                                    <h5>Resumen</h5>
-                                </div>
-                                <div class="panel-body">
-                                    <table class="table table-condensed">
-                                        <tr>
-                                            <td><strong>Total adeudado:</strong></td>
-                                            <td class="text-right" id="total-adeudado-modal">${saldoFormateado}</td>
-                                        </tr>
-                                        <tr id="fila-adelantos-tot" style="display:none;">
-                                            <td><strong>Adelantos a descontar:</strong></td>
-                                            <td class="text-right text-info" id="adelantos-aplicar-tot">0</td>
-                                        </tr>
-                                        <tr>
-                                            <td><strong>Total a pagar:</strong></td>
-                                            <td class="text-right text-success" id="total-pagar-modal">0</td>
-                                        </tr>
-                                        <tr style="border-top: 2px solid #ccc;">
-                                            <td><strong>Saldo restante:</strong></td>
-                                            <td class="text-right" id="saldo-restante-modal">${saldoFormateado}</td>
-                                        </tr>
-                                    </table>
-                                    
-                                    <div id="sobrante-adelantos-tot" class="alert alert-danger" style="display:none; margin: 5px 0; padding: 6px; font-size: 12px;"></div>
 
-                                    <div id="tipo-cambio-info-modal" style="margin-top: 10px; font-size: 12px;">
-                                        <strong>Tipos de cambio:</strong><br>
-                                        USD: <span id="tipo-cambio-usd-modal">7500</span><br>
-                                        RS: <span id="tipo-cambio-rs-modal">1400</span>
-                                    </div>
-                                    
-                                    <div class="alert alert-warning" style="margin-top: 10px; font-size: 12px;">
-                                        <strong>Nota:</strong> Si el pago es menor al total adeudado, se aplicará desde la deuda más antigua.
-                                    </div>
+                        <div class="col-md-4">
+                            <div class="cu-summary">
+                                <span class="cu-label">Resumen</span>
+                                <div class="cu-sum-row"><span>Total adeudado</span><span id="total-adeudado-modal">${saldoFormateado}</span></div>
+                                <div class="cu-sum-row cu-adelantos" id="fila-adelantos-tot" style="display:none;"><span>Desde adelantos</span><span id="adelantos-aplicar-tot">0</span></div>
+                                <div class="cu-sum-row cu-pagar"><span>Total a aplicar</span><span id="total-pagar-modal">0</span></div>
+                                <div class="cu-sum-row cu-sum-total"><span>Saldo restante</span><span id="saldo-restante-modal">${saldoFormateado}</span></div>
+
+                                <div id="sobrante-adelantos-tot" class="cu-error" style="display:none;"></div>
+
+                                <div class="cu-note" id="tipo-cambio-info-modal">
+                                    Tipo de cambio: USD <span id="tipo-cambio-usd-modal">7500</span> · R$ <span id="tipo-cambio-rs-modal">1400</span><br>
+                                    Si el pago es menor al total, se aplica desde la deuda más antigua. Los adelantos no generan un ingreso nuevo.
                                 </div>
                             </div>
                         </div>
                     </div>
-                    
-                    <div class="text-right">
-                        <div class="checkbox" style="float:left; margin-top: 8px;">
-                            <label>
-                                <input type="checkbox" id="emitir-recibo-contable-total" checked>
-                                Emitir recibo contable
-                            </label>
+
+                    <div class="cu-footer">
+                        <div class="cu-recibo">
+                            <label><input type="checkbox" id="emitir-recibo-contable-total" checked> Emitir recibo contable</label>
+                            <input type="text" class="form-control" id="nro-recibo-total" placeholder="Nro. de recibo">
                         </div>
-                        <div style="float:left; margin-left: 15px; width: 240px;">
-                            <input type="text" class="form-control input-sm" id="nro-recibo-total" placeholder="Nro. Recibo (editable)">
+                        <div class="cu-actions">
+                            <button type="button" class="btn btn-default" data-dismiss="modal">Cancelar</button>
+                            <button type="submit" class="btn btn-cu-primary" id="btn-realizar-pago-total" disabled>Registrar pago total</button>
                         </div>
-                        <button type="button" class="btn btn-secondary" data-dismiss="modal">Cancelar</button>
-                        <button type="submit" class="btn btn-success" id="btn-realizar-pago-total" disabled>Realizar Pago Total</button>
                     </div>
                 </form>
             `;
@@ -1903,38 +2052,7 @@
             });
 
             $('#agregar-metodo-total').click(function() {
-                var nuevoMetodoTotal = `
-                    <div class="metodo-pago-total-item" data-index="${contadorMetodosTotal}">
-                        <div class="row">
-                            <div class="col-md-3">
-                                <select class="form-control metodo-total-select" required>
-                                    ${generarOpcionesMetodos()}
-                                </select>
-                            </div>
-                            <div class="col-md-3">
-                                <select class="form-control moneda-total-select" required>
-                                    <option value="GS">Guaraníes</option>
-                                    <option value="USD">Dólares</option>
-                                    <option value="RS">Reales</option>
-                                </select>
-                            </div>
-                            <div class="col-md-4">
-                                <input type="number" class="form-control cantidad-total-input" placeholder="Cantidad" step="0.01" required>
-                            </div>
-                            <div class="col-md-2">
-                                <button type="button" class="btn btn-danger btn-sm remove-metodo-total">
-                                    <i class="fa fa-trash"></i>
-                                </button>
-                            </div>
-                        </div>
-                        <div class="row" style="margin-top: 5px;">
-                            <div class="col-md-12">
-                                <input type="text" class="form-control observacion-total-input" placeholder="Observaciones (opcional)">
-                            </div>
-                        </div>
-                        <hr style="margin: 10px 0;">
-                    </div>
-                `;
+                var nuevoMetodoTotal = htmlFilaMetodo('-total', contadorMetodosTotal, '', true);
 
                 $('#metodos-pago-total-container').append(nuevoMetodoTotal);
                 contadorMetodosTotal++;

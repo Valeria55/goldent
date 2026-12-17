@@ -89,6 +89,38 @@ class deudaController
         require_once 'view/informes/extractoclientepdf.php';
     }
 
+    /**
+     * Estado de cuenta (extracto) del cliente en PDF.
+     * Parámetros: id_cliente, desde, hasta (Y-m-d, opcionales), secciones[] y nota.
+     */
+    public function EstadoCuentaPDF()
+    {
+        $id_cliente = (int)($_REQUEST['id_cliente'] ?? 0);
+        $cli = $id_cliente > 0 ? $this->cliente->Obtener($id_cliente) : null;
+        if (!$cli) {
+            die('Cliente no encontrado');
+        }
+
+        $validarFecha = function ($f) {
+            return (is_string($f) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $f)) ? $f : '';
+        };
+        $desde = $validarFecha($_REQUEST['desde'] ?? '');
+        $hasta = $validarFecha($_REQUEST['hasta'] ?? '');
+
+        $permitidas = array('resumen', 'movimientos', 'pendientes', 'antiguedad', 'pagos', 'adelantos', 'detalle');
+        $secciones = array_values(array_intersect($permitidas, (array)($_REQUEST['secciones'] ?? array())));
+        if (empty($secciones)) {
+            $secciones = array('resumen', 'movimientos', 'pendientes', 'antiguedad', 'pagos', 'adelantos');
+        }
+        $nota = trim((string)($_REQUEST['nota'] ?? ''));
+        $modo = (($_REQUEST['modo'] ?? '') === 'D') ? 'D' : 'I';
+
+        $datos = $this->model->datosEstadoCuenta($id_cliente);
+        $adelantos = $this->adelanto->ListarPorCliente($id_cliente);
+
+        require_once 'view/informes/estado_cuenta_pdf.php';
+    }
+
     public function CobrarModal()
     {
         $deuda = new deuda();

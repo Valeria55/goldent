@@ -185,6 +185,124 @@ class deuda
 		return $aplicados;
 	}
 
+	/* =====================================================================
+	 * ESTADO DE CUENTA DEL CLIENTE (extracto)
+	 * ===================================================================== */
+
+	/**
+	 * Reúne todo lo necesario para el estado de cuenta de un cliente:
+	 * deudas (cargos), pagos (recibos activos), cobros antiguos y movimientos de cuenta corriente.
+	 */
+	public function datosEstadoCuenta($id_cliente)
+	{
+		$id_cliente = (int)$id_cliente;
+		$datos = array('deudas' => array(), 'pagos' => array(), 'saldo_sistema' => 0);
+
+		// Cargos: deudas del cliente (facturas a crédito y deudas manuales)
+		$stm = $this->pdo->prepare("
+			SELECT d.id, d.fecha, d.vencimiento, d.concepto, d.monto, d.saldo, d.id_venta,
+				(SELECT v.nro_comprobante FROM ventas v WHERE v.id_venta = d.id_venta AND d.id_venta > 0 LIMIT 1) AS nro_comprobante,
+				(SELECT GROUP_CONCAT(DISTINCT v.paciente SEPARATOR ', ') FROM ventas v WHERE v.id_venta = d.id_venta AND d.id_venta > 0 AND COALESCE(v.paciente, '') <> '') AS paciente
+			FROM deudas d
+			WHERE d.id_cliente = ? AND d.monto > 0
+			ORDER BY d.fecha ASC, d.id ASC
+		");
+		$stm->execute(array($id_cliente));
+		$datos['deudas'] = $stm->fetchAll(PDO::FETCH_OBJ);
+
+		$comprobantes = array();
+		foreach ($datos['deudas'] as $d) {
+			$datos['saldo_sistema'] += floatval($d->saldo);
+			$comprobantes[$d->id] = $d->nro_comprobante ?: ('Deuda #' . $d->id);
+		}
+
+		// Pagos: recibos (grupos) activos, con el monto aplicado a las deudas
+		$mov = $this->sqlMovimientosCobro();
+		$stm = $this->pdo->prepare("
+			SELECT pd.grupo_pago_id, MIN(pd.fecha) AS fecha, MAX(pd.nro_recibo) AS nro_recibo,
+				SUM(pd.monto_aplicado) AS total, GROUP_CONCAT(DISTINCT pd.id_deuda) AS deudas
+			FROM pagos_detalle pd
+			WHERE pd.id_cliente = ?
+			  AND pd.grupo_pago_id IN (SELECT m.pago_deuda FROM $mov m WHERE COALESCE(m.anulado, 0) = 0)
+			GROUP BY pd.grupo_pago_id
+			ORDER BY MIN(pd.fecha) ASC
+		");
+		$stm->execute(array($id_cliente));
+		$grupos = $stm->fetchAll(PDO::FETCH_OBJ);
+
+		// Métodos de cada recibo (dinero y adelantos)
+		$metodos = array();
+		if (!empty($grupos)) {
+			$ph = implode(',', array_fill(0, count($grupos), '?'));
+			$stm = $this->pdo->prepare("
+				SELECT m.pago_deuda,
+					GROUP_CONCAT(DISTINCT CASE WHEN m.id_ingreso IS NOT NULL THEN m.forma_pago END SEPARATOR ', ') AS dinero,
+					GROUP_CONCAT(CASE WHEN m.id_adelanto_aplicado IS NOT NULL THEN m.concepto END SEPARATOR ', ') AS adelantos
+				FROM $mov m
+				WHERE m.pago_deuda IN ($ph) AND COALESCE(m.anulado, 0) = 0
+				GROUP BY m.pago_deuda
+			");
+			$stm->execute(array_map(function ($g) { return $g->grupo_pago_id; }, $grupos));
+			foreach ($stm->fetchAll(PDO::FETCH_OBJ) as $r) {
+				$metodos[$r->pago_deuda] = trim(implode(', ', array_filter(array($r->dinero, $r->adelantos))), ', ');
+			}
+		}
+
+		foreach ($grupos as $g) {
+			$facturas = array();
+			foreach (array_filter(explode(',', (string)$g->deudas)) as $idd) {
+				$facturas[] = $comprobantes[$idd] ?? ('Deuda #' . $idd);
+			}
+			$datos['pagos'][] = (object)array(
+				'fecha' => $g->fecha,
+				'recibo' => $g->nro_recibo ?: '-',
+				'metodos' => $metodos[$g->grupo_pago_id] ?? '',
+				'facturas' => implode(', ', $facturas),
+				'total' => floatval($g->total)
+			);
+		}
+
+		// Cobros antiguos (registrados directamente como ingreso, sin recibo agrupado)
+		if (!empty($comprobantes)) {
+			$ph = implode(',', array_fill(0, count($comprobantes), '?'));
+			$stm = $this->pdo->prepare("
+				SELECT i.fecha, i.comprobante, i.forma_pago, i.id_deuda, (i.monto * COALESCE(i.cambio, 1)) AS total
+				FROM ingresos i
+				WHERE i.id_deuda IN ($ph) AND (i.pago_deuda IS NULL OR i.pago_deuda = '') AND i.anulado IS NULL
+				ORDER BY i.fecha ASC
+			");
+			$stm->execute(array_keys($comprobantes));
+			foreach ($stm->fetchAll(PDO::FETCH_OBJ) as $i) {
+				$datos['pagos'][] = (object)array(
+					'fecha' => $i->fecha,
+					'recibo' => $i->comprobante ?: '-',
+					'metodos' => $i->forma_pago,
+					'facturas' => $comprobantes[$i->id_deuda] ?? '',
+					'total' => floatval($i->total)
+				);
+			}
+			usort($datos['pagos'], function ($a, $b) { return strcmp($a->fecha, $b->fecha); });
+		}
+
+		return $datos;
+	}
+
+	/**
+	 * Productos de una venta (para el detalle de facturas en el estado de cuenta).
+	 */
+	public function productosVenta($id_venta)
+	{
+		$stm = $this->pdo->prepare("
+			SELECT COALESCE(p.producto, v.id_producto) AS producto, v.cantidad, v.precio_venta, v.subtotal, v.descuento, v.total, v.paciente
+			FROM ventas v
+			LEFT JOIN productos p ON p.id = v.id_producto
+			WHERE v.id_venta = ?
+			ORDER BY v.id ASC
+		");
+		$stm->execute(array((int)$id_venta));
+		return $stm->fetchAll(PDO::FETCH_OBJ);
+	}
+
 	/**
 	 * Adelantos aplicados a una deuda (para mostrar en la tabla de deudas).
 	 */
