@@ -363,7 +363,8 @@ class deudaController
             if ($estaVencida) $vencido += $deuda->saldo;
 
             $html .= '<tr>';
-            $html .= '<td><span class="dl-concepto">' . htmlspecialchars($deuda->concepto) . '</span>' . $adelantoBadge . '</td>';
+            $pacienteTxt = !empty($deuda->paciente) ? '<div class="dl-paciente">Paciente: ' . htmlspecialchars($deuda->paciente) . '</div>' : '';
+            $html .= '<td><span class="dl-concepto">' . htmlspecialchars($deuda->concepto) . '</span>' . $pacienteTxt . $adelantoBadge . '</td>';
             $html .= '<td>' . ($deuda->nro_comprobante ? htmlspecialchars($deuda->nro_comprobante) : '<span class="text-muted">-</span>') . '</td>';
             $html .= '<td style="white-space:nowrap;">' . date("d/m/Y", strtotime($deuda->fecha)) . '</td>';
             $html .= '<td style="white-space:nowrap;">' . ($tieneVto ? date("d/m/Y", strtotime($deuda->vencimiento)) : '<span class="text-muted">-</span>') . ($estaVencida ? '<br><span class="dl-chip dl-chip-danger">Vencida</span>' : '') . '</td>';

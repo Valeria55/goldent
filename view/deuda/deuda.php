@@ -410,6 +410,7 @@
     .deudas-ui .dl-row-anulado > td { color: #9aa5b1; }
     .deudas-ui .dl-row-anulado > td strong { text-decoration: line-through; }
     .deudas-ui .dl-concepto { color: #1f2d3d; }
+    .deudas-ui .dl-paciente { font-size: 12px; color: #7b8794; margin-top: 2px; white-space: normal; }
 
     .deudas-ui .dl-chip { display: inline-block; margin-top: 3px; padding: 1px 7px; border-radius: 3px; font-size: 11px; line-height: 17px; border: 1px solid #d9e2ec; background: #f5f7fa; color: #486581; white-space: nowrap; }
     .deudas-ui .dl-chip-info { border-color: #cfdcec; background: #eef3f9; color: #1f3a5f; }

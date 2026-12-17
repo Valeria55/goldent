@@ -193,6 +193,70 @@ class deuda
 	 * Reúne todo lo necesario para el estado de cuenta de un cliente:
 	 * deudas (cargos), pagos (recibos activos), cobros antiguos y movimientos de cuenta corriente.
 	 */
+	/**
+	 * Agrupa los nombres de pacientes de una venta (lista separada por '||'
+	 * de GROUP_CONCAT) para no repetirlos:
+	 *  - ignora mayúsculas/minúsculas, acentos, espacios y signos sobrantes;
+	 *  - descarta un nombre que es el comienzo de otro ("LILIANA" dentro de "LILIANA LEZCANO");
+	 *  - une variantes que difieren en una sola letra ("LEZCANO" / "LEZCANZO"),
+	 *    quedándose con la que más se repite.
+	 * Devuelve los nombres separados por ", ".
+	 */
+	public static function agruparPacientes($lista)
+	{
+		if ($lista === null || trim((string)$lista) === '') return '';
+
+		$clave = function ($t) {
+			$t = mb_strtoupper($t, 'UTF-8');
+			$t = strtr($t, array('Á' => 'A', 'É' => 'E', 'Í' => 'I', 'Ó' => 'O', 'Ú' => 'U', 'Ü' => 'U', 'Ñ' => 'N'));
+			$t = preg_replace('/[^A-Z0-9]+/', ' ', $t);
+			return trim($t);
+		};
+
+		$grupos = array(); // clave => [nombre, cantidad, orden]
+		$orden = 0;
+		foreach (explode('||', (string)$lista) as $nombre) {
+			$nombre = trim(preg_replace('/\s+/u', ' ', $nombre), " \t,.;-");
+			if ($nombre === '') continue;
+			$k = $clave($nombre);
+			if ($k === '') continue;
+			if (!isset($grupos[$k])) $grupos[$k] = array('nombre' => $nombre, 'cant' => 0, 'orden' => $orden++);
+			$grupos[$k]['cant']++;
+		}
+
+		// Unir variantes casi iguales (mismo primer nombre y diferencia mínima)
+		$claves = array_keys($grupos);
+		foreach ($claves as $a) {
+			foreach ($claves as $b) {
+				if ($a === $b || !isset($grupos[$a]) || !isset($grupos[$b])) continue;
+				if (strlen($a) < 10 || strlen($b) < 10) continue;
+				if (strtok($a, ' ') !== strtok($b, ' ')) continue;
+				if (levenshtein($a, $b) <= 1) {
+					// conserva el más repetido (o el primero que apareció)
+					$ganador = ($grupos[$b]['cant'] > $grupos[$a]['cant']) ? $b : $a;
+					$perdedor = ($ganador === $a) ? $b : $a;
+					$grupos[$ganador]['cant'] += $grupos[$perdedor]['cant'];
+					$grupos[$ganador]['orden'] = min($grupos[$ganador]['orden'], $grupos[$perdedor]['orden']);
+					unset($grupos[$perdedor]);
+				}
+			}
+		}
+
+		// Descartar nombres que son el comienzo de otro más completo
+		foreach (array_keys($grupos) as $a) {
+			foreach (array_keys($grupos) as $b) {
+				if ($a !== $b && isset($grupos[$a]) && isset($grupos[$b]) && strpos($b . ' ', $a . ' ') === 0) {
+					$grupos[$b]['orden'] = min($grupos[$b]['orden'], $grupos[$a]['orden']);
+					unset($grupos[$a]);
+					break;
+				}
+			}
+		}
+
+		uasort($grupos, function ($x, $y) { return $x['orden'] - $y['orden']; });
+		return implode(', ', array_map(function ($g) { return $g['nombre']; }, $grupos));
+	}
+
 	public function datosEstadoCuenta($id_cliente)
 	{
 		$id_cliente = (int)$id_cliente;
@@ -202,13 +266,16 @@ class deuda
 		$stm = $this->pdo->prepare("
 			SELECT d.id, d.fecha, d.vencimiento, d.concepto, d.monto, d.saldo, d.id_venta,
 				(SELECT v.nro_comprobante FROM ventas v WHERE v.id_venta = d.id_venta AND d.id_venta > 0 LIMIT 1) AS nro_comprobante,
-				(SELECT GROUP_CONCAT(DISTINCT v.paciente SEPARATOR ', ') FROM ventas v WHERE v.id_venta = d.id_venta AND d.id_venta > 0 AND COALESCE(v.paciente, '') <> '') AS paciente
+				(SELECT GROUP_CONCAT(v.paciente SEPARATOR '||') FROM ventas v WHERE v.id_venta = d.id_venta AND d.id_venta > 0 AND COALESCE(TRIM(v.paciente), '') <> '') AS paciente
 			FROM deudas d
 			WHERE d.id_cliente = ? AND d.monto > 0
 			ORDER BY d.fecha ASC, d.id ASC
 		");
 		$stm->execute(array($id_cliente));
 		$datos['deudas'] = $stm->fetchAll(PDO::FETCH_OBJ);
+		foreach ($datos['deudas'] as $d) {
+			$d->paciente = self::agruparPacientes($d->paciente);
+		}
 
 		$comprobantes = array();
 		foreach ($datos['deudas'] as $d) {
@@ -886,13 +953,18 @@ class deuda
 	{
 		try {
 			$stm = $this->pdo->prepare("
-				SELECT d.*, (SELECT v.nro_comprobante FROM ventas v WHERE v.id_venta = d.id_venta LIMIT 1) as nro_comprobante, (SELECT v.id_adelanto FROM ventas v WHERE v.id_venta = d.id_venta LIMIT 1) as id_adelanto, (SELECT v.id_presupuesto FROM ventas v WHERE v.id_venta = d.id_venta LIMIT 1) as id_presupuesto
+				SELECT d.*, (SELECT v.nro_comprobante FROM ventas v WHERE v.id_venta = d.id_venta LIMIT 1) as nro_comprobante, (SELECT v.id_adelanto FROM ventas v WHERE v.id_venta = d.id_venta LIMIT 1) as id_adelanto, (SELECT v.id_presupuesto FROM ventas v WHERE v.id_venta = d.id_venta LIMIT 1) as id_presupuesto,
+					(SELECT GROUP_CONCAT(v.paciente SEPARATOR '||') FROM ventas v WHERE v.id_venta = d.id_venta AND d.id_venta > 0 AND COALESCE(TRIM(v.paciente), '') <> '') AS paciente
 				FROM deudas d
 				WHERE d.id_cliente = ? AND d.saldo > 0 
 				ORDER BY d.fecha ASC
 			");
 			$stm->execute(array($id_cliente));
-			return $stm->fetchAll(PDO::FETCH_OBJ);
+			$filas = $stm->fetchAll(PDO::FETCH_OBJ);
+			foreach ($filas as $f) {
+				$f->paciente = self::agruparPacientes($f->paciente);
+			}
+			return $filas;
 		} catch (Exception $e) {
 			die($e->getMessage());
 		}
